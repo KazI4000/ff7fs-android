@@ -1,6 +1,8 @@
 --- a/Title/TitlePresenter.lua
 +++ b/Title/TitlePresenter.lua
-@@ -11,12 +11,98 @@
+@@ -9,14 +9,102 @@
+ 	-----------------------------------------------------
+ 	-- ctor
  	-----------------------------------------------------
 +
 +	function MyClass:ff7fsReadTrimmed( path )
@@ -63,7 +65,7 @@
 +			os.remove( "/sdcard/FF7FS/mp_host.flag" )
 +			self:ff7fsRefreshTitleMpStatus()
 +		end )
-+		WindowManager.getInstance():openPopup( Popup.TYPE_MULTI_BUTTON, param )
++		PopupUtility.showMessagePopupByParam( param )
 +	end
 +
 +
@@ -83,7 +85,7 @@
 +			local tf = io.open( "/sdcard/FF7FS/update_main.trigger", "w" )
 +			if tf then tf:write( "1\\n" ); tf:close() end
 +		end )
-+		WindowManager.getInstance():openPopup( Popup.TYPE_MULTI_BUTTON, param )
++		PopupUtility.showMessagePopupByParam( param )
 +	end
 +
  	function MyClass:ctor( titleView )
@@ -102,7 +104,33 @@
  
  			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
  			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
-@@ -100,6 +186,49 @@
+@@ -48,10 +136,10 @@
+ 				self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
+ 				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
+ 				self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
+-				self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onAccountConnectButton ) )
++				self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.ff7fsOpenMultiplayerPopup ) )
+ 				self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
+ 				self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
+-				self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClientRepairButton ) )
++				self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.ff7fsOpenUpdatePopup ) )
+ 
+ 				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
+ 				self._titleView:setVisible( true, true, "refundButton" )
+@@ -62,10 +150,10 @@
+ 			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
+ 			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onNewsButton ) )
+ 			self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
+-			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onAccountButton ) )
++			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.ff7fsOpenMultiplayerPopup ) )
+ 			self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
+ 			self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
+-			self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClientRepairButton ) )
++			self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.ff7fsOpenUpdatePopup ) )
+ 
+ 			if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_OPEND_REFUND, false ) == true then
+ 
+@@ -100,6 +188,43 @@
  			self._titleView:setVisible( false, false, "contactSizeBox" )
  		end
  
@@ -132,9 +160,6 @@
 +				if child and child.SetText then child:SetText( "MULTIPLAYER" ) end
 +			end
 +		end
-+		if mpBtn then
-+			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.ff7fsOpenMultiplayerPopup ) )
-+		end
 +		local updBtn = self._titleView:getUIRef( "clientRepairButton" )
 +		local updPanel = updBtn and updBtn:GetParent()
 +		if updPanel then
@@ -144,15 +169,12 @@
 +				if child and child.SetText then child:SetText( "UPDATE" ) end
 +			end
 +		end
-+		if updBtn then
-+			self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.ff7fsOpenUpdatePopup ) )
-+		end
 +		self:ff7fsRefreshTitleMpStatus()
 +
  		SoundManager.getInstance():resetAllBgmSuspension()
  
  		self._titleView:playTitleAnimation()
-@@ -205,7 +240,71 @@
+@@ -205,7 +330,8 @@
  			return
  		end
  
