@@ -268,12 +268,15 @@ def _resolve_match_map_and_opts(
         season_id = 5 if lobby_sid == 5 else 4
         env_id = 2 if random.randint(1, 100) <= 20 else 1
 
+    cfg = mp_db.get_server_config()
     if override_max_players is not None and int(override_max_players) > 0:
         max_players = int(override_max_players)
+    elif mode_id in (1, 2, 6, 8, 9, 12):
+        default_br = 75 if is_multiplayer else int(cfg.get("solo_bot_count", 16))
+        max_players = int(cfg.get("br_max_players", default_br))
     if override_fill_bot is not None:
         fill_bot = 1 if override_fill_bot else 0
 
-    cfg = mp_db.get_server_config()
     wait_sec = int(cfg.get("matching_wait_seconds", 30)) if is_multiplayer else 3
 
     if bm_id == 4:
@@ -1683,6 +1686,7 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
 
         # --- CASE B: Multi-player Lobby Party (2-3 players) ---
         party = mp_state.get_party(me_pid)
+        party_pids = [me_pid]
         if party and len(party.members) > 1:
             with mp_state._lock:
                 party.registered_ids.add(me_pid)
@@ -1692,27 +1696,20 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
                     party.is_matching = True
                 party_pids = list(party.members)
                 reg_ids = list(party.registered_ids)
-                p_mode = int(mode_id or party.battle_mode_id)
-                p_map = int(sel_map_id or party.battle_map_id)
-                p_team = 3 if int(sel_team or party.team_type) == 1 else int(sel_team or party.team_type)
-
-            async def _party_entry():
-                await asyncio.sleep(0.1)
-                await push_ws_to_players(party_pids, "notification/entry/register", {
+                mode_id = int(mode_id or party.battle_mode_id)
+                sel_map_id = int(sel_map_id or party.battle_map_id)
+                sel_team = 3 if int(sel_team or party.team_type) == 1 else int(sel_team or party.team_type)
+            if not is_leader:
+                asyncio.create_task(push_ws_to_players(party_pids, "notification/entry/register", {
                     "state_code": 0,
                     "registered_st_player_id": me_pid,
                     "registered_st_player_ids": reg_ids,
+                }))
+                return _resp_ninja_msgpack({
+                    "path": "lobby/entry/register",
+                    "state_code": 0,
+                    "data": {"player_data": _build_battle_player_data_json()},
                 })
-                if is_leader:
-                    await asyncio.sleep(0.2)
-                    await _launch_battle_group(party_pids, me_pid, p_mode, p_map, p_team, region_id)
-
-            asyncio.create_task(_party_entry())
-            return _resp_ninja_msgpack({
-                "path": "lobby/entry/register",
-                "state_code": 0,
-                "data": {"player_data": _build_battle_player_data_json()},
-            })
 
         # --- CASE C: Solo Player (instant solo OR live matchmaking queue if 2+ players online) ---
         if mode_id in (1, 2) and not player_db.load().get("tutorial_match_completed", True):
@@ -1722,37 +1719,40 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
         is_queueable = (
             int(mode_id) not in (3, 4, 10, 11)
             and auto_matching
-            and len(WS_BY_PLAYER) >= 2
-            and int(mp_db.get_server_config().get("queue_wait_seconds", 5)) > 0
+            and (len(WS_BY_PLAYER) >= 2 or len(party_pids) >= 2)
+            and int(mp_db.get_server_config().get("queue_wait_seconds", 15)) > 0
         )
 
         if is_queueable:
             qkey = (int(mode_id), int(sel_map_id), int(sel_team))
-            _cancel_queue_entry(me_pid)
+            for gp in party_pids:
+                _cancel_queue_entry(gp)
             bucket = MATCH_QUEUE.get(qkey)
             if bucket is None:
                 bucket = {"players": [], "region_id": int(region_id), "task": None}
                 MATCH_QUEUE[qkey] = bucket
-            if me_pid not in bucket["players"]:
-                bucket["players"].append(me_pid)
-            PLAYER_QUEUE_KEY[me_pid] = qkey
+            for gp in party_pids:
+                if gp not in bucket["players"] and len(bucket["players"]) < 50:
+                    bucket["players"].append(gp)
+                    PLAYER_QUEUE_KEY[gp] = qkey
 
             async def _ack_and_queue():
                 await asyncio.sleep(0.12)
-                await push_ws_to_player(me_pid, "notification/entry/register", {
+                await push_ws_to_players(party_pids, "notification/entry/register", {
                     "state_code": 0,
                     "registered_st_player_id": me_pid,
-                    "registered_st_player_ids": [me_pid],
+                    "registered_st_player_ids": list(party_pids),
                 })
                 await asyncio.sleep(0.18)
-                await push_ws_to_player(me_pid, "notification/matching/start", {
+                await push_ws_to_players(party_pids, "notification/matching/start", {
                     "state_code": 0,
                     "matching_channel": "local_match",
                 })
 
             async def _queue_timer(key_ref):
                 cfg = mp_db.get_server_config()
-                wait_q = max(1.0, float(cfg.get("queue_wait_seconds", 5)))
+                wait_q = max(2.0, float(cfg.get("queue_wait_seconds", 15)))
+                target_humans = max(2, min(50, int(cfg.get("queue_target_humans", 50))))
                 elapsed = 0.0
                 while elapsed < wait_q:
                     await asyncio.sleep(0.5)
@@ -1760,8 +1760,7 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
                     b = MATCH_QUEUE.get(key_ref)
                     if not b or not b["players"]:
                         return
-                    # Once 2+ players matched in same bucket, wait 1.5s grace then launch!
-                    if len(b["players"]) >= 2 and elapsed >= 1.5:
+                    if len(b["players"]) >= target_humans:
                         break
                 b = MATCH_QUEUE.pop(key_ref, None)
                 if not b or not b["players"]:
