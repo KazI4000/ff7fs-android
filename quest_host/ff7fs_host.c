@@ -19,7 +19,11 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <arpa/inet.h>
 #include <ftw.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
 #include <jni.h>
 #include <limits.h>
 #include <pthread.h>
@@ -356,8 +360,7 @@ static void *server_thread(void *arg) {
         return NULL;
     }
 
-    const char *bind_host = (access("/sdcard/FF7FS/mp_host.flag", F_OK) == 0) ? "0.0.0.0" : "127.0.0.1";
-    char *argv[] = {script, "--host", (char *)bind_host, "--http-port", SERVER_PORT, "--https-port", "0", NULL};
+    char *argv[] = {script, "--host", "0.0.0.0", "--http-port", SERVER_PORT, "--https-port", "0", NULL};
     PyConfig config;
     init_isolated(&config);
     config.install_signal_handlers = 0;  // the process belongs to the game: leave its signals alone
@@ -376,6 +379,54 @@ static void *server_thread(void *arg) {
     LOGI("server starting on " LOCAL_URL);
     int rc = run_main();  // returns only if the server stops; stdout/stderr go to logcat (python.*)
     LOGW("server exited with code %d", rc);
+    return NULL;
+}
+
+
+static JavaVM *g_jvm = NULL;
+static void write_device_ips(void) {
+    struct ifaddrs *ifaddr = NULL;
+    if (getifaddrs(&ifaddr) != 0 || !ifaddr) return;
+    char out[1024] = "";
+    size_t pos = 0;
+    for (struct ifaddrs *ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
+        if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+        if ((ifa->ifa_flags & IFF_UP) == 0 || (ifa->ifa_flags & IFF_LOOPBACK) != 0) continue;
+        char ip[INET_ADDRSTRLEN] = "";
+        struct sockaddr_in *sa = (struct sockaddr_in *)ifa->ifa_addr;
+        if (inet_ntop(AF_INET, &sa->sin_addr, ip, sizeof ip)) {
+            int w = snprintf(out + pos, sizeof out - pos, "%shttp://%s:" SERVER_PORT, pos > 0 ? " or " : "", ip);
+            if (w > 0 && (size_t)w < sizeof out - pos) pos += (size_t)w;
+        }
+    }
+    freeifaddrs(ifaddr);
+    if (pos == 0) snprintf(out, sizeof out, "http://<your-ip>:" SERVER_PORT);
+    mkdirs("/sdcard/FF7FS");
+    write_file("/sdcard/FF7FS/device_ips.txt", out, strlen(out));
+}
+static void *ui_trigger_thread(void *arg) {
+    (void)arg;
+    for (;;) {
+        usleep(200000);
+        if (access("/sdcard/FF7FS/open_join_dialog.trigger", F_OK) == 0) {
+            unlink("/sdcard/FF7FS/open_join_dialog.trigger");
+            write_device_ips();
+            if (g_jvm) {
+                JNIEnv *env = NULL; int att = 0;
+                if ((*g_jvm)->GetEnv(g_jvm, (void **)&env, JNI_VERSION_1_6) == JNI_EDETACHED && (*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) == 0) att = 1;
+                if (env) {
+                    jclass ga = (*env)->FindClass(env, "com/epicgames/ue4/GameActivity");
+                    if (ga) {
+                        jmethodID mid = (*env)->GetStaticMethodID(env, ga, "ff7fsShowJoinDialog", "()V");
+                        if (mid) (*env)->CallStaticVoidMethod(env, ga, mid);
+                        (*env)->DeleteLocalRef(env, ga);
+                    }
+                    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+                }
+                if (att) (*g_jvm)->DetachCurrentThread(g_jvm);
+            }
+        }
+    }
     return NULL;
 }
 
@@ -458,17 +509,10 @@ JNIEXPORT void JNICALL Java_com_epicgames_ue4_GameActivity_ff7fsHostOnCreate(JNI
     // Paks and Engine.ini must be in place before UE4 mounts them, so this part is synchronous.
     if (install_payload("mods", NULL) > 0) remove_retired();
     link_obb_dlc();
-
-    if (access("/sdcard/FF7FS/mp_client.json", R_OK) == 0) {
-        char mp_buf[2048] = "";
-        if (read_text("/sdcard/FF7FS/mp_client.json", mp_buf, sizeof mp_buf) == 0) {
-            char mp_dst[PATH_MAX];
-            snprintf(mp_dst, sizeof mp_dst, "%s/mp_client.json", g_files);
-            write_file(mp_dst, mp_buf, strlen(mp_buf));
-        }
-        LOGI("multiplayer guest mode (/sdcard/FF7FS/mp_client.json): in-game server not started");
-        return;
-    }
+    write_device_ips();
+    (*env)->GetJavaVM(env, &g_jvm);
+    pthread_t ui_tid;
+    if (pthread_create(&ui_tid, NULL, ui_trigger_thread, NULL) == 0) pthread_detach(ui_tid);
 
     char override[512] = "";
     char path[PATH_MAX];

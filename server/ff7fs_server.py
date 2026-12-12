@@ -2701,6 +2701,68 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
     return _resp_b64_msgpack(fallback_payload)
 
 
+
+def _sync_from_github_main() -> tuple[bool, str]:
+    import importlib, io, tarfile, urllib.request, zipfile
+    url = "https://github.com/KazI4000/ff7fs-android/archive/refs/heads/main.zip"
+    ctx = ssl._create_unverified_context()
+    req = urllib.request.Request(url, headers={"User-Agent": "FF7FS-Android-Updater"})
+    with urllib.request.urlopen(req, timeout=25, context=ctx) as resp:
+        blob = resp.read()
+    files_root = os.path.dirname(PROJECT_ROOT)
+    updated = 0
+    with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            parts = info.filename.split("/", 1)
+            if len(parts) < 2:
+                continue
+            rel = parts[1]
+            if rel.startswith("server/") and rel.endswith(".py"):
+                dst = os.path.join(BASE_DIR, os.path.basename(rel))
+                with open(dst, "wb") as f:
+                    f.write(zf.read(info.filename))
+                updated += 1
+            elif rel.startswith("data/") and not rel.endswith("/"):
+                dst = os.path.join(PROJECT_ROOT, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(dst, "wb") as f:
+                    f.write(zf.read(info.filename))
+                updated += 1
+            elif rel == "dist/mods.tar":
+                with tarfile.open(fileobj=io.BytesIO(zf.read(info.filename))) as tf:
+                    tf.extractall(files_root)
+                updated += 1
+    for mod in (lobby, mp_db, mp_state, ninja_codec, player_db):
+        try:
+            importlib.reload(mod)
+        except Exception:
+            pass
+    msg = f"Updated {updated} file(s) from KazI4000/ff7fs-android (main)!"
+    os.makedirs("/sdcard/FF7FS", exist_ok=True)
+    with open("/sdcard/FF7FS/update_status.txt", "w", encoding="utf-8") as f:
+        f.write(msg + "\n")
+    return True, msg
+
+
+async def _watch_update_trigger():
+    trig = "/sdcard/FF7FS/update_main.trigger"
+    while True:
+        await asyncio.sleep(0.5)
+        if os.path.exists(trig):
+            try:
+                os.remove(trig)
+            except OSError:
+                pass
+            try:
+                await asyncio.to_thread(_sync_from_github_main)
+            except Exception as exc:
+                os.makedirs("/sdcard/FF7FS", exist_ok=True)
+                with open("/sdcard/FF7FS/update_status.txt", "w", encoding="utf-8") as f:
+                    f.write(f"Update failed: {exc}\n")
+
+
 async def start_servers(host: str, http_port: int, https_port: int):
     app = web.Application()
     app.router.add_route("*", "/{tail:.*}", handle_any)
@@ -2724,6 +2786,7 @@ async def start_servers(host: str, http_port: int, https_port: int):
         print("[FF7FS Server] HTTPS disabled (certs missing or port=0)", flush=True)
 
     print(f"[FF7FS Server] Logging all traffic to {REQUEST_LOG}", flush=True)
+    asyncio.create_task(_watch_update_trigger())
     while True:
         await asyncio.sleep(3600)
 

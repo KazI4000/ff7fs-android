@@ -1,7 +1,91 @@
 --- a/Title/TitlePresenter.lua
 +++ b/Title/TitlePresenter.lua
-@@ -11,12 +11,16 @@
+@@ -11,12 +11,98 @@
  	-----------------------------------------------------
++
++	function MyClass:ff7fsReadTrimmed( path )
++		local f = io.open( path, "r" )
++		if not f then return nil end
++		local raw = f:read( "*a" )
++		f:close()
++		return raw and string.gsub( raw, "^%s*(.-)%s*$", "%1" ) or nil
++	end
++
++	function MyClass:ff7fsGetMpModeLabel()
++		local raw = self:ff7fsReadTrimmed( "/sdcard/FF7FS/mp_client.json" )
++		if raw and raw ~= "" then
++			local ok, cfg = pcall( rxiJson.decode, raw )
++			if ok and type( cfg ) == "table" and type( cfg.server_url ) == "string" and cfg.server_url ~= "" then
++				return "JOIN (" .. cfg.server_url .. ")"
++			end
++		end
++		local hostFlag = self:ff7fsReadTrimmed( "/sdcard/FF7FS/mp_host.flag" )
++		if hostFlag and hostFlag ~= "" then
++			local ips = self:ff7fsReadTrimmed( "/sdcard/FF7FS/device_ips.txt" ) or "http://<your-ip>:18080"
++			return "HOST (" .. ips .. ")"
++		end
++		return "SOLO (127.0.0.1:18080)"
++	end
++
++	function MyClass:ff7fsRefreshTitleMpStatus()
++		if not self._titleView then return end
++		local ver = MasterUtility.getMasterText( "TitleText_ApplicationIdPrefix", tostring( CommonUtility.getStoreVersion() ) )
++		self._titleView:setText( tostring( ver ) .. "  |  MP: " .. self:ff7fsGetMpModeLabel(), "appVersionText" )
++	end
++
++	function MyClass:ff7fsOpenMultiplayerPopup()
++		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
++		local ips = self:ff7fsReadTrimmed( "/sdcard/FF7FS/device_ips.txt" ) or "http://<your-ip>:18080"
++		local savedJoin = self:ff7fsReadTrimmed( "/sdcard/FF7FS/join_url.txt" ) or "(none)"
++		local param = {}
++		param.titleText = "MULTIPLAYER MODE"
++		param.messageText = "Current: " .. self:ff7fsGetMpModeLabel()
++			.. "\\n\\nYOUR HOST IP: " .. ips
++			.. "\\nSAVED JOIN IP: " .. savedJoin
++			.. "\\n\\nHOST: Share your IP on Wi-Fi or Tailscale.\\nJOIN: Type/paste a Host IP.\\nSOLO: Offline local play."
++		param.popupLayoutType = Popup.FRAME_SIZE_TYPE_MEDIUM
++		param.buttonType = Popup.BUTTON_TYPE_OK_CANCEL_OTHER
++		param.okButtonText = "HOST"
++		param.otherButtonText = "JOIN"
++		param.cancelButtonText = "SOLO"
++		param.okClickedHandler = handler( self, function()
++			os.remove( "/sdcard/FF7FS/mp_client.json" )
++			local f = io.open( "/sdcard/FF7FS/mp_host.flag", "w" )
++			if f then f:write( "1\\n" ); f:close() end
++			self:ff7fsRefreshTitleMpStatus()
++		end )
++		param.otherClickedHandler = handler( self, function()
++			local f = io.open( "/sdcard/FF7FS/open_join_dialog.trigger", "w" )
++			if f then f:write( "1\\n" ); f:close() end
++		end )
++		param.cancelClickedHandler = handler( self, function()
++			os.remove( "/sdcard/FF7FS/mp_client.json" )
++			os.remove( "/sdcard/FF7FS/mp_host.flag" )
++			self:ff7fsRefreshTitleMpStatus()
++		end )
++		WindowManager.getInstance():openPopup( Popup.TYPE_MULTI_BUTTON, param )
++	end
++
++
++	function MyClass:ff7fsOpenUpdatePopup()
++		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
++		local status = self:ff7fsReadTrimmed( "/sdcard/FF7FS/update_status.txt" ) or "Ready (pulls live server & mod updates from KazI4000/ff7fs-android main)."
++		local param = {}
++		param.titleText = "GITHUB LIVE UPDATE (MAIN)"
++		param.messageText = "Last status: " .. status .. "\\n\\nTap UPDATE NOW to download & hot-reload the latest code from main."
++		param.popupLayoutType = Popup.FRAME_SIZE_TYPE_MEDIUM
++		param.buttonType = Popup.BUTTON_TYPE_OK_CANCEL
++		param.okButtonText = "UPDATE NOW"
++		param.cancelButtonText = "CLOSE"
++		param.okClickedHandler = handler( self, function()
++			local sf = io.open( "/sdcard/FF7FS/update_status.txt", "w" )
++			if sf then sf:write( "Downloading from GitHub main...\\n" ); sf:close() end
++			local tf = io.open( "/sdcard/FF7FS/update_main.trigger", "w" )
++			if tf then tf:write( "1\\n" ); tf:close() end
++		end )
++		WindowManager.getInstance():openPopup( Popup.TYPE_MULTI_BUTTON, param )
++	end
++
  	function MyClass:ctor( titleView )
  
 +		-- [FF7FS local preservation] Ensure Title/Menus always stay in 2D Cinema mode (no 6DoF)
@@ -18,7 +102,7 @@
  
  			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
  			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
-@@ -100,6 +104,23 @@
+@@ -100,6 +186,49 @@
  			self._titleView:setVisible( false, false, "contactSizeBox" )
  		end
  
@@ -26,7 +110,7 @@
 +		-- Repair Data, Inquiries) only lead to the defunct online services. Each button shares an
 +		-- ExCanvasPanel with its caption text, so that panel is collapsed (button + caption).
 +		for _, uiRef in ipairs( { "termsButton", "privacyPolicyButton", "newsButton", "langaugeButton",
-+			"accountButton", "clientRepairButton", "contactButton" } ) do
++			"contactButton" } ) do
 +
 +			local button = self._titleView:getUIRef( uiRef )
 +			local panel = button and button:GetParent()
@@ -39,10 +123,36 @@
 +			end
 +		end
 +
++		local mpBtn = self._titleView:getUIRef( "accountButton" )
++		local mpPanel = mpBtn and mpBtn:GetParent()
++		if mpPanel then
++			mpPanel:SetVisibility( ESlateVisibility.SelfHitTestInvisible )
++			for i = 0, mpPanel:GetChildrenCount() - 1 do
++				local child = mpPanel:GetChildAt( i )
++				if child and child.SetText then child:SetText( "MULTIPLAYER" ) end
++			end
++		end
++		if mpBtn then
++			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.ff7fsOpenMultiplayerPopup ) )
++		end
++		local updBtn = self._titleView:getUIRef( "clientRepairButton" )
++		local updPanel = updBtn and updBtn:GetParent()
++		if updPanel then
++			updPanel:SetVisibility( ESlateVisibility.SelfHitTestInvisible )
++			for i = 0, updPanel:GetChildrenCount() - 1 do
++				local child = updPanel:GetChildAt( i )
++				if child and child.SetText then child:SetText( "UPDATE" ) end
++			end
++		end
++		if updBtn then
++			self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.ff7fsOpenUpdatePopup ) )
++		end
++		self:ff7fsRefreshTitleMpStatus()
++
  		SoundManager.getInstance():resetAllBgmSuspension()
  
  		self._titleView:playTitleAnimation()
-@@ -205,7 +226,8 @@
+@@ -205,7 +240,71 @@
  			return
  		end
  
