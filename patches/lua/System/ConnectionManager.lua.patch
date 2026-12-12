@@ -68,7 +68,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -1552,28 +1586,63 @@
+@@ -1552,28 +1586,64 @@
  	end
  
  	-----------------------------------------------------
@@ -76,6 +76,7 @@
 +	-----------------------------------------------------
 +	function MyClass:ff7fsLoadMpClientConfig()
 +		local paths = {
++			"/sdcard/FF7FS/mp_client.json",
 +			"/sdcard/Android/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json",
 +			"/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json",
 +		}
@@ -150,7 +151,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -1645,6 +1714,10 @@
+@@ -1645,6 +1715,10 @@
  	-----------------------------------------------------
  	function MyClass:travelFailed( errorCode, errorString )
  
@@ -161,7 +162,7 @@
  		SceneManager.getInstance():saveTravelOrNetworkErrorData( self.ErrorType.TRAVEL, errorCode, errorString )
  	end
  
-@@ -1653,7 +1726,130 @@
+@@ -1653,7 +1727,130 @@
  	-----------------------------------------------------
  	function MyClass:networkFailed( errorCode, errorString )
  

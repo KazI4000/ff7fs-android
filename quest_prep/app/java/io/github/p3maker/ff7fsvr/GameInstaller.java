@@ -146,4 +146,42 @@ public final class GameInstaller {
             log.accept("Session " + id + " committed");
         }
     }
+
+    public static void installSelf(Context ctx, File apkFile, Consumer<String> log,
+                                   Consumer<Intent> needsUserAction, Consumer<Boolean> onDone) throws IOException {
+        PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(ctx.getPackageName());
+        int id = pi.createSession(params);
+        try (PackageInstaller.Session session = pi.openSession(id)) {
+            long total = apkFile.length();
+            byte[] buf = new byte[1 << 16];
+            try (InputStream in = new FileInputStream(apkFile);
+                 OutputStream out = session.openWrite("base.apk", 0, total)) {
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                session.fsync(out);
+            }
+            String action = ACTION_STATUS + ".SELF";
+            ctx.registerReceiver(new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context c, Intent intent) {
+                    int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                        needsUserAction.accept(intent.getParcelableExtra(Intent.EXTRA_INTENT));
+                        return;
+                    }
+                    boolean ok = status == PackageInstaller.STATUS_SUCCESS;
+                    log.accept("Self-update result: " + (ok ? "SUCCESS" : "FAILED (" + status + ")"));
+                    c.unregisterReceiver(this);
+                    onDone.accept(ok);
+                }
+            }, new IntentFilter(action), Context.RECEIVER_NOT_EXPORTED);
+            Intent status = new Intent(action).setPackage(ctx.getPackageName());
+            PendingIntent pending = PendingIntent.getBroadcast(ctx, id, status,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+            session.commit(pending.getIntentSender());
+        }
+    }
 }

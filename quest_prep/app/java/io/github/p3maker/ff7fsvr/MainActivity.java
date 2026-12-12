@@ -30,11 +30,24 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.NetworkInterface;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -81,7 +94,10 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     private Style style;
     private Style.Step permStep, zipStep, keyStep, gameStep, spaceStep;
     private Button buildBtn, openBtn, detailsBtn;
-    private TextView hintView, stageTitle, stageDetail, logView;
+    private TextView hintView, stageTitle, stageDetail, logView, mpStatusView;
+    private Button mpSoloBtn, mpHostBtn, mpJoinBtn, updateBtn;
+    private TextView updateStatusView;
+    private String latestTag, latestApkUrl;
     private LinearLayout progressCard, logCard;
     private ProgressBar progressBar;
     private ScrollView logScroll;
@@ -158,6 +174,41 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         openLp.gravity = Gravity.CENTER_HORIZONTAL;
         column.addView(openBtn, openLp);
 
+        LinearLayout mpCard = style.card(this);
+        TextView mpTitle = style.text(this, 16, Style.TEXT, Style.BOLD);
+        mpTitle.setText("Multiplayer Mode (Phone-to-Phone)");
+        mpCard.addView(mpTitle);
+        mpStatusView = style.text(this, 13, Style.MUTED, Typeface.DEFAULT);
+        mpCard.addView(mpStatusView, style.spaced(6));
+
+        LinearLayout mpRow = new LinearLayout(this);
+        mpRow.setOrientation(LinearLayout.HORIZONTAL);
+        mpSoloBtn = style.button(this, "Solo", false);
+        mpHostBtn = style.button(this, "Host", false);
+        mpJoinBtn = style.button(this, "Join", false);
+        mpSoloBtn.setOnClickListener(v -> setMpSolo());
+        mpHostBtn.setOnClickListener(v -> setMpHost());
+        mpJoinBtn.setOnClickListener(v -> askMpJoin());
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        btnLp.setMargins(style.dp(4), 0, style.dp(4), 0);
+        mpRow.addView(mpSoloBtn, btnLp);
+        mpRow.addView(mpHostBtn, btnLp);
+        mpRow.addView(mpJoinBtn, btnLp);
+        mpCard.addView(mpRow, style.spaced(12));
+        column.addView(mpCard, style.spaced(18));
+
+        LinearLayout updCard = style.card(this);
+        TextView updTitle = style.text(this, 16, Style.TEXT, Style.BOLD);
+        updTitle.setText("App Updates (GitHub)");
+        updCard.addView(updTitle);
+        updateStatusView = style.text(this, 13, Style.MUTED, Typeface.DEFAULT);
+        updateStatusView.setText("Current version: v" + versionName());
+        updCard.addView(updateStatusView, style.spaced(6));
+        updateBtn = style.button(this, "Check for updates", false);
+        updateBtn.setOnClickListener(v -> onUpdateClicked());
+        updCard.addView(updateBtn, style.spaced(10));
+        column.addView(updCard, style.spaced(18));
+
         detailsBtn = style.button(this, "Show details", false);
         detailsBtn.setBackground(null);
         detailsBtn.setTextColor(Style.MUTED);
@@ -187,6 +238,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         setContentView(page);
         PrepBridge.listener = this;
         log("FF7FS Android Setup " + versionName() + " on Android " + android.os.Build.VERSION.RELEASE);
+        checkGithubUpdate(true);
     }
 
     /** The optional banner (assets/prep/banner.jpg, see build_prep_app.py), then the title. */
@@ -358,6 +410,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         else if (ready) hintView.setText("Takes a few minutes. The first build also copies the DLC (about 3 GB).");
         else hintView.setText("Complete the steps above to continue.");
         openBtn.setVisibility(game != null && !busy && !blocked ? View.VISIBLE : View.GONE);
+        refreshMp(storage);
     }
 
     private static String gb(long bytes) {
@@ -471,6 +524,250 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
                         importKey(p12, input.getText().toString().toCharArray());
                     } catch (Exception e) {
                         log("Could not open " + p12.getName() + ": " + e.getMessage());
+                    }
+                    refresh();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ---------------------------------------------------------------- multiplayer
+
+    private static boolean isNewerVersion(String remoteTag, String localVer) {
+        String r = remoteTag.replaceFirst("^[vV]", "");
+        String l = localVer.replaceFirst("^[vV]", "");
+        String[] rp = r.split("[^0-9]+");
+        String[] lp = l.split("[^0-9]+");
+        for (int i = 0; i < Math.max(rp.length, lp.length); i++) {
+            int rv = (i < rp.length && !rp[i].isEmpty()) ? Integer.parseInt(rp[i]) : 0;
+            int lv = (i < lp.length && !lp[i].isEmpty()) ? Integer.parseInt(lp[i]) : 0;
+            if (rv != lv) return rv > lv;
+        }
+        return false;
+    }
+
+    private void onUpdateClicked() {
+        if (latestApkUrl != null && latestTag != null) downloadAndInstallUpdate();
+        else checkGithubUpdate(false);
+    }
+
+    private void checkGithubUpdate(boolean silent) {
+        if (!silent) {
+            updateBtn.setEnabled(false);
+            updateStatusView.setText("Checking GitHub for updates...");
+        }
+        new Thread(() -> {
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL("https://https://https://github.com/repos/KazI4000/ff7fs-android/releases/latest").openConnection();
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "FF7FS-Android-Setup");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                if (conn.getResponseCode() != 200) throw new IOException("HTTP " + conn.getResponseCode());
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                try (InputStream in = new BufferedInputStream(conn.getInputStream())) {
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) baos.write(buf, 0, n);
+                }
+                JSONObject rel = new JSONObject(baos.toString("UTF-8"));
+                String tag = rel.optString("tag_name", "");
+                String apkUrl = null;
+                JSONArray assets = rel.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject a = assets.getJSONObject(i);
+                        if (a.optString("name", "").endsWith(".apk")) {
+                            apkUrl = a.optString("browser_download_url", null);
+                            break;
+                        }
+                    }
+                }
+                final String fTag = tag, fUrl = apkUrl;
+                ui.post(() -> {
+                    updateBtn.setEnabled(true);
+                    if (fUrl != null && isNewerVersion(fTag, versionName())) {
+                        latestTag = fTag;
+                        latestApkUrl = fUrl;
+                        updateStatusView.setText("Update available: " + fTag + " (installed: v" + versionName() + ")");
+                        updateBtn.setText("Download & install " + fTag);
+                    } else {
+                        latestTag = null;
+                        latestApkUrl = null;
+                        updateStatusView.setText("Up to date (v" + versionName() + ")");
+                        updateBtn.setText("Check for updates");
+                    }
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    updateBtn.setEnabled(true);
+                    if (!silent) updateStatusView.setText("Update check failed: " + e.getMessage());
+                });
+            }
+        }).start();
+    }
+
+    private void downloadAndInstallUpdate() {
+        final String url = latestApkUrl, tag = latestTag;
+        if (url == null) return;
+        updateBtn.setEnabled(false);
+        updateStatusView.setText("Downloading " + tag + "...");
+        new Thread(() -> {
+            try {
+                File outApk = new File(getCacheDir(), "ff7fs-android-setup-update.apk");
+                HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent", "FF7FS-Android-Setup");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                     FileOutputStream out = new FileOutputStream(outApk)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                ui.post(() -> updateStatusView.setText("Installing " + tag + "..."));
+                GameInstaller.installSelf(this, outApk, this::log,
+                        intent -> ui.post(() -> startActivity(intent)),
+                        ok -> ui.post(() -> {
+                            updateBtn.setEnabled(true);
+                            updateStatusView.setText(ok ? "Updated to " + tag : "Update cancelled or failed.");
+                        }));
+            } catch (Exception e) {
+                ui.post(() -> {
+                    updateBtn.setEnabled(true);
+                    updateStatusView.setText("Download failed: " + e.getMessage());
+                });
+            }
+        }).start();
+    }
+
+    private static File mpHostFlag() {
+        return new File(FF7FS_DIR, "mp_host.flag");
+    }
+
+    private static File mpClientJson() {
+        return new File(FF7FS_DIR, "mp_client.json");
+    }
+
+    private void refreshMp(boolean storage) {
+        if (mpStatusView == null) return;
+        mpSoloBtn.setEnabled(storage && !busy);
+        mpHostBtn.setEnabled(storage && !busy);
+        mpJoinBtn.setEnabled(storage && !busy);
+        if (!storage) {
+            mpStatusView.setText("Allow file access above to configure Solo, Host, or Join.");
+            return;
+        }
+        File client = mpClientJson();
+        File host = mpHostFlag();
+        if (client.isFile()) {
+            String url = "(custom server)";
+            try {
+                JSONObject obj = new JSONObject(new String(Files.readAllBytes(client.toPath()), StandardCharsets.UTF_8));
+                url = obj.optString("server_url", url);
+            } catch (Exception ignored) {}
+            mpStatusView.setText("Active: JOINING " + url + "\nLaunch the game to connect. (Requires v1.1.0+ game build)");
+        } else if (host.isFile()) {
+            String ips = detectLocalIps();
+            mpStatusView.setText("Active: HOSTING on port 18080\nShare with friends: " + ips + "\nLaunch the game first so your server is running.");
+        } else {
+            mpStatusView.setText("Active: OFFLINE SOLO (127.0.0.1:18080)\nTap Host to let other phones join you, or Join to connect to a host.");
+        }
+    }
+
+    private static String detectLocalIps() {
+        List<String> urls = new ArrayList<>();
+        try {
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (InetAddress addr : Collections.list(ni.getInetAddresses())) {
+                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress()) {
+                        urls.add("http://" + addr.getHostAddress() + ":18080");
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return urls.isEmpty() ? "http://<your-ip>:18080" : String.join(" or ", urls);
+    }
+
+    private void setMpSolo() {
+        FF7FS_DIR.mkdirs();
+        mpHostFlag().delete();
+        mpClientJson().delete();
+        log("Multiplayer mode: Offline Solo");
+        refresh();
+    }
+
+    private void setMpHost() {
+        FF7FS_DIR.mkdirs();
+        mpClientJson().delete();
+        try (FileOutputStream out = new FileOutputStream(mpHostFlag())) {
+            out.write("1\n".getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            log("Failed to enable host mode: " + e.getMessage());
+        }
+        log("Multiplayer mode: Hosting on 0.0.0.0:18080 (" + detectLocalIps() + ")");
+        refresh();
+    }
+
+    private void askMpJoin() {
+        FF7FS_DIR.mkdirs();
+        String prevUrl = "http://";
+        String prevPass = "";
+        String prevUser = "";
+        try {
+            if (mpClientJson().isFile()) {
+                JSONObject prev = new JSONObject(new String(Files.readAllBytes(mpClientJson().toPath()), StandardCharsets.UTF_8));
+                prevUrl = prev.optString("server_url", prevUrl);
+                prevPass = prev.optString("server_password", "");
+                prevUser = prev.optString("account_name", "");
+            }
+        } catch (Exception ignored) {}
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int pad = style.dp(18);
+        form.setPadding(pad, style.dp(8), pad, 0);
+
+        EditText urlInput = new EditText(this);
+        urlInput.setHint("Host URL (e.g. http://100.x.y.z:18080)");
+        urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        urlInput.setText(prevUrl);
+        form.addView(urlInput);
+
+        EditText userInput = new EditText(this);
+        userInput.setHint("Player / Account Name (optional)");
+        userInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        userInput.setText(prevUser);
+        form.addView(userInput);
+
+        EditText passInput = new EditText(this);
+        passInput.setHint("Server Password (optional)");
+        passInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passInput.setText(prevPass);
+        form.addView(passInput);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Join Multiplayer Server")
+                .setView(form)
+                .setPositiveButton("Save", (d, w) -> {
+                    String u = urlInput.getText().toString().trim();
+                    if (u.isEmpty()) return;
+                    if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://" + u;
+                    try {
+                        mpHostFlag().delete();
+                        JSONObject cfg = new JSONObject();
+                        cfg.put("server_url", u);
+                        cfg.put("server_password", passInput.getText().toString().trim());
+                        cfg.put("account_name", userInput.getText().toString().trim());
+                        cfg.put("account_password", "");
+                        try (FileOutputStream out = new FileOutputStream(mpClientJson())) {
+                            out.write(cfg.toString(2).getBytes(StandardCharsets.UTF_8));
+                        }
+                        log("Multiplayer mode: Joining " + u);
+                    } catch (Exception e) {
+                        log("Failed to save mp_client.json: " + e.getMessage());
                     }
                     refresh();
                 })

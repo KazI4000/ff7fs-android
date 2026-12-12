@@ -356,7 +356,8 @@ static void *server_thread(void *arg) {
         return NULL;
     }
 
-    char *argv[] = {script, "--host", "127.0.0.1", "--http-port", SERVER_PORT, "--https-port", "0", NULL};
+    const char *bind_host = (access("/sdcard/FF7FS/mp_host.flag", F_OK) == 0) ? "0.0.0.0" : "127.0.0.1";
+    char *argv[] = {script, "--host", (char *)bind_host, "--http-port", SERVER_PORT, "--https-port", "0", NULL};
     PyConfig config;
     init_isolated(&config);
     config.install_signal_handlers = 0;  // the process belongs to the game: leave its signals alone
@@ -457,6 +458,17 @@ JNIEXPORT void JNICALL Java_com_epicgames_ue4_GameActivity_ff7fsHostOnCreate(JNI
     // Paks and Engine.ini must be in place before UE4 mounts them, so this part is synchronous.
     if (install_payload("mods", NULL) > 0) remove_retired();
     link_obb_dlc();
+
+    if (access("/sdcard/FF7FS/mp_client.json", R_OK) == 0) {
+        char mp_buf[2048] = "";
+        if (read_text("/sdcard/FF7FS/mp_client.json", mp_buf, sizeof mp_buf) == 0) {
+            char mp_dst[PATH_MAX];
+            snprintf(mp_dst, sizeof mp_dst, "%s/mp_client.json", g_files);
+            write_file(mp_dst, mp_buf, strlen(mp_buf));
+        }
+        LOGI("multiplayer guest mode (/sdcard/FF7FS/mp_client.json): in-game server not started");
+        return;
+    }
 
     char override[512] = "";
     char path[PATH_MAX];
