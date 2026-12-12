@@ -45,7 +45,7 @@ import java.util.zip.ZipFile;
 import io.github.p3maker.ff7fsvr.Style.State;
 
 /**
- * FF7FS VR Setup: builds the game for this headset from the user's own files and installs it.
+ * FF7FS Android Setup: builds the game for this device from the user's own files and installs it.
  *
  *  1. Permissions: all files access (read FF7FS/, write the game's OBB folder) and installing
  *     apps; the process restarts once after the second one (RestartActivity).
@@ -116,7 +116,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
 
         column.addView(header());
         TextView intro = style.text(this, 14.5f, Style.MUTED, Typeface.DEFAULT);
-        intro.setText("Builds the game for this headset from your own copy of it (" + ZIP_NAME
+        intro.setText("Builds the game for this device from your own copy of it (" + ZIP_NAME
                 + ", or a NoxPlayer backup of your install, in the FF7FS folder) and installs it. Nothing is downloaded: everything happens here, offline.");
         column.addView(intro, style.spaced(14));
 
@@ -124,7 +124,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         permStep = addStep(steps, "Permissions", false);
         zipStep = addStep(steps, "Game files", true);
         keyStep = addStep(steps, "Signing key", true);
-        gameStep = addStep(steps, "Game on this headset", true);
+        gameStep = addStep(steps, "Game on this device", true);
         spaceStep = addStep(steps, "Free space", true);
         column.addView(steps, style.spaced(20));
 
@@ -186,7 +186,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
 
         setContentView(page);
         PrepBridge.listener = this;
-        log("FF7FS VR Setup " + versionName() + " on Android " + android.os.Build.VERSION.RELEASE);
+        log("FF7FS Android Setup " + versionName() + " on Android " + android.os.Build.VERSION.RELEASE);
     }
 
     /** The optional banner (assets/prep/banner.jpg, see build_prep_app.py), then the title. */
@@ -222,9 +222,9 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(banner == null ? style.dp(16) : 0, 0, 0, 0);
         TextView title = style.text(this, 26, Style.TEXT, Style.BOLD);
-        title.setText("FF7FS VR Setup");
+        title.setText("FF7FS Android Setup");
         TextView subtitle = style.text(this, 13, Style.ACCENT, Style.MEDIUM);
-        subtitle.setText("FINAL FANTASY VII THE FIRST SOLDIER · Meta Quest");
+        subtitle.setText("FINAL FANTASY VII THE FIRST SOLDIER · Android");
         subtitle.setLetterSpacing(0.04f);
         texts.addView(title);
         texts.addView(subtitle);
@@ -318,7 +318,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         }
         keyStep.action(keyToImport != null ? "Import" : null, v -> askKeyPassword());
 
-        // 4. Game on this headset
+        // 4. Game on this device
         blocked = false;
         full = true;
         try {
@@ -331,12 +331,12 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         } else if (key == null && keyToImport == null) {
             blocked = true;
             gameStep.set(State.ERROR, "Installed and signed with a key this app does not have. Put that key (.p12) in "
-                    + "FF7FS, or uninstall the game in the headset's Settings (this deletes its data on the headset).");
+                    + "FF7FS, or uninstall the game in your device's Settings (this deletes its data on this device).");
         } else if (key != null && !game.signedBy(key)) {
             blocked = true;
             gameStep.set(State.ERROR, "Installed and signed with another key (" + fingerprint(game.signer) + "). Put "
-                    + "that key (.p12) in FF7FS, or uninstall the game in the headset's Settings (this deletes its "
-                    + "data on the headset).");
+                    + "that key (.p12) in FF7FS, or uninstall the game in your device's Settings (this deletes its "
+                    + "data on this device).");
         } else {
             full = !game.hasObbAssets;
             gameStep.set(State.OK, "Version " + game.versionName + " installed: "
@@ -352,7 +352,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         buildBtn.setEnabled(ready && !busy);
         buildBtn.setText(busy ? "Working…" : game != null && !blocked ? "Rebuild and update the game"
                 : "Build and install the game");
-        if (busy) hintView.setText("Keep the headset on. This takes a few minutes.");
+        if (busy) hintView.setText("Keep the screen on. This takes a few minutes.");
         else if (Boolean.TRUE.equals(lastResult)) hintView.setText("Done. The game is installed and ready.");
         else if (Boolean.FALSE.equals(lastResult)) hintView.setText("The last build stopped. Show details to see why.");
         else if (ready) hintView.setText("Takes a few minutes. The first build also copies the DLC (about 3 GB).");
@@ -405,7 +405,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             problem[0] = backups != null && backups.length > 1
                     ? "Several NoxPlayer backups in FF7FS: keep only the one with the game."
                     : "Copy " + ZIP_NAME + ", or a NoxPlayer backup (.npbk) of your install, into the FF7FS "
-                    + "folder of the headset (see the README).";
+                    + "folder of this device (see the README).";
             return null;
         }
         if (zips.length > 1) {
@@ -563,7 +563,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             stageTitle.setText(ok ? "✓  The game is installed" : "✕  The build stopped");
             stageTitle.setTextColor(ok ? Style.ACCENT : Style.ERROR);
-            stageDetail.setText(ok ? "Open it from here or from the headset's library." : "Show details for the log.");
+            stageDetail.setText(ok ? "Open it from here or from your app drawer." : "Show details for the log.");
             progressBar.setProgress(ok ? progressBar.getMax() : progressBar.getProgress());
             if (!ok) showDetails(true);
             refresh();

@@ -72,15 +72,15 @@
 +		-- [FF7FS local preservation] Poll VR Battle UI Cursor Mode (Left Menu), First-Person VR (R3) & Comfort Spectator 3P (R3x2) at ~20 Hz
 +		if self._ff7fsBotClock >= ( self._ff7fsVrUiNextTick or 0 ) then
 +			self._ff7fsVrUiNextTick = self._ff7fsBotClock + 0.05
-+			pcall( self.ff7fsUpdateVrUiCursorMode, self )
-+			pcall( self.ff7fsUpdateVrFirstPerson, self )
-+			pcall( self.ff7fsUpdateVrSpecCam, self )
++			-- disabled on flatscreen: ff7fsUpdateVrUiCursorMode
++			-- disabled on flatscreen: ff7fsUpdateVrFirstPerson
++			-- disabled on flatscreen: ff7fsUpdateVrSpecCam
 +		end
 +
 +		-- [FF7FS local preservation] Enforce hidden opacity at 72 Hz while VR HUD is OFF so newly triggered
 +		-- tutorial/HUD UMG animations never flash over clean 3D VR.
 +		if not self._ff7fsVrUiCursorOn and not self._ff7fsWasFullScreen2D then
-+			pcall( self.ff7fsApplyVrFixedHudVisibility, self, false, false )
++			-- disabled on flatscreen: ff7fsApplyVrFixedHudVisibility
 +		end
 +
 +		-- [FF7FS local preservation] Signal gun ADS/scope zoom to libff7fs_openxr.so AND apply instantaneous 72 Hz
@@ -148,13 +148,13 @@
 +		-- [FF7FS local preservation] Enforce First-Person camera every frame (72 Hz) so StPlayerCharacter_BP's
 +		-- CameraTick() never pulls SpringArm back to 3rd-person arm length (~250 cm) in Shipping builds.
 +		if self._ff7fsVrFpActive then
-+			pcall( self.ff7fsEnforceVrFirstPersonFrame, self )
++			-- disabled on flatscreen: ff7fsEnforceVrFirstPersonFrame
 +		end
 +
 +		-- [FF7FS local preservation] VR Melee (B): immediately snap camera behind the character's back
 +		-- so the player always faces the enemy head-on during melee strikes & MeleeAimLock combos.
 +		if not self._ff7fsVrSpecActive then
-+			pcall( self.ff7fsUpdateVrMeleeBehindCamera, self, dt )
++			-- disabled on flatscreen: ff7fsUpdateVrMeleeBehindCamera
 +		end
 +
 +		-- [FF7FS local preservation] Optional Laya AI mode (completely bypassed when Lobby 'Laya' switch is OFF)
@@ -166,7 +166,7 @@
 +		-- [FF7FS local preservation] Enforce VR Comfort Spectator 3P Camera AFTER Laya tick (72 Hz) so the
 +		-- camera stays pulled back, world-locked, and 100% immune to bot turning/aiming/recoil!
 +		if self._ff7fsVrSpecActive then
-+			pcall( self.ff7fsEnforceVrSpecCamFrame, self, dt )
++			-- disabled on flatscreen: ff7fsEnforceVrSpecCamFrame
 +		end
 +
 +		-- [FF7FS local preservation] Low-poly FF7 hero Body Skin -> full Legend hero on landing

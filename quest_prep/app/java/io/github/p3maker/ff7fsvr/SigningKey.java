@@ -55,7 +55,7 @@ public final class SigningKey {
         KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
         gen.initialize(2048, new SecureRandom());
         KeyPair pair = gen.generateKeyPair();
-        X509Certificate cert = selfSigned(pair, "CN=FF7FS Quest Local Preservation, O=Community, C=US");
+        X509Certificate cert = selfSigned(pair, "CN=FF7FS Android Local Preservation, O=Community, C=US");
         SigningKey key = new SigningKey(pair.getPrivate(), cert);
         key.save(p12, password);
         return key;

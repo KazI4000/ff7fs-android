@@ -54,7 +54,7 @@ REPO_DIRS = ("bootstrap", "mods", "patches", "quest_host", "quest_prep", "server
 REPO_FILES = ("settings.ini",)
 REPO_SKIP_SUFFIXES = (".c", ".h", ".java", ".xml", ".pyc", ".md")
 JAVA_DIRS = (ROOT / "quest_prep" / "java", APP_DIR / "java")
-OUT = ROOT / "build" / "prep" / "ff7fsvr.apk"
+OUT = ROOT / "build" / "prep" / "ff7fs-android-setup.apk"
 APP_KEYSTORE = ROOT / "build" / "keystore" / "ff7fsvr-app.p12"
 APP_KEY_ALIAS = "ff7fsvr"
 MIN_SDK, TARGET_SDK = 29, 32
@@ -84,7 +84,7 @@ def app_keystore(jdk: Path) -> tuple[Path, str]:
         APP_KEYSTORE.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="ff7fs_ks_") as tmp:  # keytool dislikes non-ASCII paths
             ks = Path(tmp) / APP_KEYSTORE.name
-            subprocess.run([str(jdk / "keytool.exe"), "-genkeypair", "-keystore", str(ks), "-storetype", "PKCS12",
+            subprocess.run([str(jdk / "keytool"), "-genkeypair", "-keystore", str(ks), "-storetype", "PKCS12",
                             "-alias", APP_KEY_ALIAS, "-keyalg", "RSA", "-keysize", "4096", "-validity", "15000",
                             "-storepass", "android", "-keypass", "android",
                             "-dname", "CN=p3maker FF7FS VR Setup, O=p3maker, C=US"],
@@ -197,7 +197,7 @@ def repo_members() -> dict[str, bytes]:
 def build_prep_lib(py_libs: dict[str, bytes]) -> bytes:
     """libff7fs_prep.so: NDK clang, CPython headers, linked to libpython3.14.so."""
     from quest_host.python_runtime import python_include_dir
-    clang = toolchain.ndk_root() / "toolchains" / "llvm" / "prebuilt" / "windows-x86_64" / "bin" / "aarch64-linux-android29-clang.cmd"
+    clang = toolchain.ndk_root() / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin" / "aarch64-linux-android29-clang"
     with tempfile.TemporaryDirectory(prefix="ff7fs_prep_jni_") as tmp_str:  # clang dislikes non-ASCII paths
         tmp = Path(tmp_str)
         shutil.copy2(JNI_SRC, tmp / JNI_SRC.name)
@@ -212,19 +212,15 @@ def build_prep_lib(py_libs: dict[str, bytes]) -> bytes:
 
 def native_libs() -> tuple[dict[str, bytes], bytes]:
     """({lib/arm64-v8a/name: bytes}, python_base.tar)."""
-    from native_vr.build_openxr import build_openxr
     from quest_host.build_host import build_host_lib
     from quest_host.python_runtime import python_base_members
-    from quest_prep.build_ooz import build_ooz
+    from quest_prep.build_ooz import build_ooz_android
     members, py_libs = python_base_members()
-    oxr, loader = build_openxr()
     libs = {
         "libff7fs_prep.so": build_prep_lib(py_libs),
-        "libooz.so": build_ooz().read_bytes(),
+        "libooz.so": build_ooz_android().read_bytes(),
         **py_libs,
         "libff7fs_host.so": build_host_lib().read_bytes(),
-        "libff7fs_openxr.so": oxr.read_bytes(),
-        "libopenxr_loader.so": loader.read_bytes(),
     }
     return {f"lib/arm64-v8a/{n}": b for n, b in libs.items()}, _tar(members)
 
@@ -256,20 +252,20 @@ def build_prep_app() -> Path:
         icon.write_bytes(icon_png)
         compiled = tmp / "compiled"
         compiled.mkdir()
-        subprocess.run([str(bt / "aapt2.exe"), "compile", "-o", str(compiled), str(icon)], check=True)
+        subprocess.run([str(bt / "aapt2"), "compile", "-o", str(compiled), str(icon)], check=True)
         linked = tmp / "linked.apk"
-        subprocess.run([str(bt / "aapt2.exe"), "link", "-o", str(linked), "-I", str(jar),
+        subprocess.run([str(bt / "aapt2"), "link", "-o", str(linked), "-I", str(jar),
                         "--manifest", str(tmp / "AndroidManifest.xml"), *map(str, sorted(compiled.glob("*.flat"))),
                         "--min-sdk-version", str(MIN_SDK), "--target-sdk-version", str(TARGET_SDK)], check=True)
         classes = tmp / "classes"
         classes.mkdir()
-        cp = ";".join(str(p) for p in [jar, *local_libs])
-        subprocess.run([str(jdk / "javac.exe"), "--release", "11", "-Xlint:all,-options,-deprecation", "-Werror",
+        cp = ":".join(str(p) for p in [jar, *local_libs])
+        subprocess.run([str(jdk / "javac"), "--release", "11", "-Xlint:all,-options,-deprecation", "-Werror",
                         "-cp", cp, "-d", str(classes), *map(str, sources)], check=True)
         dex_dir = tmp / "dex"
         dex_dir.mkdir()
         class_files = [str(p) for p in classes.rglob("*.class")]
-        subprocess.run([str(jdk / "java.exe"), "-Xmx2g", "-cp", str(bt / "lib" / "d8.jar"), "com.android.tools.r8.D8",
+        subprocess.run([str(jdk / "java"), "-Xmx2g", "-cp", str(bt / "lib" / "d8.jar"), "com.android.tools.r8.D8",
                         "--release", "--min-api", str(MIN_SDK), "--lib", str(jar), "--output", str(dex_dir),
                         *class_files, *map(str, local_libs)], check=True)
         dexes = {p.name: p.read_bytes() for p in sorted(dex_dir.glob("classes*.dex"))}
@@ -282,10 +278,10 @@ def build_prep_app() -> Path:
         shutil.copy2(keystore, ks_tmp)
         signed = tmp / "signed.apk"
         apksigner = bt / "lib" / "apksigner.jar"
-        subprocess.run([str(jdk / "java.exe"), "-jar", str(apksigner), "sign", "--ks", str(ks_tmp),
+        subprocess.run([str(jdk / "java"), "-jar", str(apksigner), "sign", "--ks", str(ks_tmp),
                         "--ks-key-alias", APP_KEY_ALIAS, "--ks-pass", f"pass:{password}", "--key-pass", f"pass:{password}",
                         "--min-sdk-version", str(MIN_SDK), "--out", str(signed), str(unsigned)], check=True)
-        subprocess.run([str(jdk / "java.exe"), "-jar", str(apksigner), "verify", str(signed)], check=True)
+        subprocess.run([str(jdk / "java"), "-jar", str(apksigner), "verify", str(signed)], check=True)
         OUT.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(signed, OUT)
     print(f"[build_prep_app] {OUT.relative_to(ROOT)} ({OUT.stat().st_size:,} B, {len(dexes)} dex)", flush=True)

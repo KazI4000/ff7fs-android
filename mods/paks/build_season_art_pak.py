@@ -339,10 +339,163 @@ def _find_optional_season_source(season: int) -> Path | None:
 SEASON_RENDERER: Callable[[int, dict, Path | None], bytes] | None = None
 
 
+
+def _render_season_bgra_pil(season: int, theme: dict, preview_png: Path | None = None) -> bytes:
+    import math
+    from PIL import Image, ImageDraw, ImageFont
+
+    W, H = 580, 512
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    ar, ag, ab = theme["accent"]
+    dr, dg, db = theme["accent_dark"]
+    blr, blg, blb = theme["btn_left"]
+    brr, brg, brb = theme["btn_right"]
+    title = theme["title"]
+    subtitle = theme["subtitle"]
+    emblem = theme["emblem"]
+
+    accent = (ar, ag, ab, 255)
+    accent_dark = (dr, dg, db, 255)
+    white = (245, 250, 255, 255)
+    black = (10, 12, 16, 255)
+    shadow = (0, 0, 0, 180)
+
+    def load_font(size: float, bold: bool = False):
+        candidates = (
+            ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
+            if bold else
+            ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"]
+        )
+        for p in candidates:
+            if Path(p).exists():
+                return ImageFont.truetype(p, int(round(size)))
+        return ImageFont.load_default()
+
+    def draw_emblem(cx: float, cy: float, r: float, kind: str):
+        outer = [(cx, cy - r), (cx + r * 0.92, cy), (cx, cy + r), (cx - r * 0.92, cy)]
+        ir = r * 0.78
+        inner = [(cx, cy - ir), (cx + ir * 0.92, cy), (cx, cy + ir), (cx - ir * 0.92, cy)]
+        dark_fill = (16, 20, 28, 235)
+        draw.polygon(outer, fill=dark_fill, outline=accent)
+        draw.line(outer + [outer[0]], fill=accent, width=max(2, int(round(r * 0.08))))
+        draw.line(inner + [inner[0]], fill=(255, 255, 255, 220), width=max(1, int(round(r * 0.035))))
+
+        if kind == "shinra":
+            draw.rectangle([cx - r * 0.14, cy - r * 0.52, cx + r * 0.14, cy + r * 0.40], fill=accent)
+            draw.rectangle([cx - r * 0.42, cy - r * 0.24, cx - r * 0.22, cy + r * 0.40], fill=accent)
+            draw.rectangle([cx + r * 0.22, cy - r * 0.24, cx + r * 0.42, cy + r * 0.40], fill=accent)
+            draw.rectangle([cx - r * 0.56, cy + r * 0.28, cx + r * 0.56, cy + r * 0.42], fill=accent)
+        elif kind == "dragon":
+            lw = [(cx - r * 0.08, cy + r * 0.10), (cx - r * 0.62, cy - r * 0.38), (cx - r * 0.48, cy + r * 0.26)]
+            rw = [(cx + r * 0.08, cy + r * 0.10), (cx + r * 0.62, cy - r * 0.38), (cx + r * 0.48, cy + r * 0.26)]
+            core = [(cx, cy - r * 0.56), (cx + r * 0.18, cy + r * 0.05), (cx, cy + r * 0.56), (cx - r * 0.18, cy + r * 0.05)]
+            draw.polygon(lw, fill=accent)
+            draw.polygon(rw, fill=accent)
+            draw.polygon(core, fill=accent)
+        elif kind == "highway":
+            w_line = max(2, int(round(r * 0.11)))
+            for i in range(3):
+                yy = cy - r * 0.26 + i * (r * 0.26)
+                draw.line([(cx - r * 0.46, yy + r * 0.12), (cx, yy - r * 0.10), (cx + r * 0.46, yy + r * 0.12)], fill=accent, width=w_line)
+            star = [(cx, cy - r * 0.56), (cx + r * 0.12, cy - r * 0.34), (cx, cy - r * 0.22), (cx - r * 0.12, cy - r * 0.34)]
+            draw.polygon(star, fill=accent)
+        else:
+            pts = []
+            for i in range(16):
+                ang = i * math.pi / 8.0 - math.pi / 2.0
+                rad = r * 0.58 if (i % 2) == 0 else r * 0.25
+                pts.append((cx + math.cos(ang) * rad, cy + math.sin(ang) * rad))
+            draw.polygon(pts, fill=accent)
+            draw.ellipse([cx - r * 0.16, cy - r * 0.16, cx + r * 0.16, cy + r * 0.16], fill=dark_fill)
+
+    def fill_grad_poly(poly, c_left, c_right, vertical=False):
+        xs = [p[0] for p in poly]
+        ys = [p[1] for p in poly]
+        x0, y0, x1, y1 = int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys))
+        gw, gh = max(1, x1 - x0), max(1, y1 - y0)
+        grad = Image.new("RGBA", (gw, gh), (0, 0, 0, 0))
+        gdraw = ImageDraw.Draw(grad)
+        steps = gh if vertical else gw
+        for s in range(steps):
+            t = s / max(1, steps - 1)
+            c = tuple(int(round(c_left[k] + (c_right[k] - c_left[k]) * t)) for k in range(4))
+            if vertical:
+                gdraw.line([(0, s), (gw - 1, s)], fill=c)
+            else:
+                gdraw.line([(s, 0), (s, gh - 1)], fill=c)
+        mask = Image.new("L", (gw, gh), 0)
+        ImageDraw.Draw(mask).polygon([(px - x0, py - y0) for px, py in poly], fill=255)
+        img.paste(grad, (x0, y0), mask)
+
+    # 1. T_TextImageBattlePassTitle: (1, 1, 578, 127)
+    draw.ellipse([24, 6, 554, 36], fill=(12, 16, 22, 160))
+    f_top_s = load_font(13.5, bold=True)
+    f_top_sub = load_font(13.5, bold=False)
+    w1 = draw.textlength(title, font=f_top_s)
+    w2 = draw.textlength(subtitle, font=f_top_sub)
+    tx = (W - (w1 + 14 + w2)) / 2.0
+    draw.text((tx, 12), title, font=f_top_s, fill=accent)
+    draw.text((tx + w1 + 14, 12), subtitle, font=f_top_sub, fill=white)
+
+    fill_grad_poly([(74, 42), (506, 42), (506, 94), (74, 94)], accent, accent_dark, vertical=True)
+    for ly in range(44, 93, 4):
+        draw.line([(16, ly), (74, ly)], fill=(ar, ag, ab, 140), width=1)
+        draw.line([(506, ly), (564, ly)], fill=(ar, ag, ab, 140), width=1)
+    f_banner = load_font(31, bold=False)
+    banner_txt = "S E A S O N   P A S S"
+    bw = draw.textlength(banner_txt, font=f_banner)
+    draw.text((74 + (432 - bw) / 2.0, 51), banner_txt, font=f_banner, fill=black)
+    draw.ellipse([70, 96, 510, 122], fill=(0, 0, 0, 120))
+
+    # 2. T_TextImageSeasonTitle: (1, 130, 354, 105)
+    draw_emblem(54, 182, 38, emblem)
+    f_title_big = load_font(32, bold=True)
+    f_sub_big = load_font(17, bold=False)
+    draw.text((108, 148), title, font=f_title_big, fill=shadow)
+    draw.text((106, 146), title, font=f_title_big, fill=accent)
+    draw.text((110, 194), subtitle, font=f_sub_big, fill=shadow)
+    draw.text((108, 192), subtitle, font=f_sub_big, fill=white)
+
+    # 3. T_ButtonGlobalMenuSeason1 (deselected): (1, 237, 335, 57)
+    poly1 = [(1, 237), (268, 237), (324, 293), (1, 293)]
+    fill_grad_poly(poly1, (blr, blg, blb, 232), (brr, brg, brb, 228), vertical=False)
+    draw.line([(1, 238), (268, 238)], fill=(220, 235, 245, 160), width=1)
+    draw_emblem(114, 265, 21, emblem)
+    f_btn_t = load_font(18, bold=True)
+    f_btn_s = load_font(11.5, bold=True)
+    draw.text((149, 245), title, font=f_btn_t, fill=shadow)
+    draw.text((148, 244), title, font=f_btn_t, fill=white)
+    draw.line([(148, 270), (270, 270)], fill=(ar, ag, ab, 120), width=1)
+    draw.text((148, 273), "SEASON PASS", font=f_btn_s, fill=white)
+
+    # 4. T_ButtonGlobalMenuSeason2 (selected): (1, 296, 335, 57)
+    poly2 = [(1, 296), (268, 296), (324, 352), (1, 352)]
+    fill_grad_poly(poly2, (22, 68, 136, 245), (34, 98, 198, 242), vertical=False)
+    draw.line([(1, 351), (323, 351)], fill=(56, 224, 255, 230), width=2)
+    draw_emblem(114, 324, 21, emblem)
+    draw.text((149, 304), title, font=f_btn_t, fill=shadow)
+    draw.text((148, 303), title, font=f_btn_t, fill=accent)
+    draw.line([(148, 329), (270, 329)], fill=(ar, ag, ab, 120), width=1)
+    draw.text((148, 332), "SEASON PASS", font=f_btn_s, fill=white)
+
+    if preview_png:
+        preview_png.parent.mkdir(parents=True, exist_ok=True)
+        img.save(preview_png, format="PNG")
+
+    # Convert RGBA -> BGRA bytes (straight alpha)
+    r, g, b, a = img.split()
+    return Image.merge("RGBA", (b, g, r, a)).tobytes()
+
+
 def _render_season_bgra(season: int, preview_png: Path | None = None) -> bytes:
+    import shutil
     theme = SEASON_THEMES[season]
     if SEASON_RENDERER is not None:
         return SEASON_RENDERER(season, theme, preview_png)
+    if shutil.which("powershell.exe") is None:
+        return _render_season_bgra_pil(season, theme, preview_png)
     ar, ag, ab = theme["accent"]
     dr, dg, db = theme["accent_dark"]
     blr, blg, blb = theme["btn_left"]

@@ -89,6 +89,7 @@ class Quest:
                     info.mtime = int(time.time())
                     tf.addfile(info, io.BytesIO(data))
             proc.stdin.close()
+            proc.stdin = None
         except Exception:
             proc.kill()
             raise

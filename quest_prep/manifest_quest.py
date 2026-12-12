@@ -66,38 +66,6 @@ def patch_manifest_tree(root: Element, debuggable: bool = True) -> None:
     line = mic.line
     top.insert(top.index(mic) + 1, new_element("uses-feature", line, name="android.hardware.gamepad", required=False))
 
-    # OpenXR permissions, head tracking, Quest overlay keyboard: right before <application>.
-    at = top.index(app)
-    line = app.line
-    headtracking = new_element("uses-feature", line, name="android.hardware.vr.headtracking", required=True)
-    headtracking.set("version", 1)
-    top[at:at] = [
-        new_element("uses-permission", line, name="org.khronos.openxr.permission.OPENXR"),
-        new_element("uses-permission", line, name="org.khronos.openxr.permission.OPENXR_SYSTEM"),
-        headtracking,
-        new_element("uses-feature", line, name="oculus.software.overlay_keyboard", required=False),
-    ]
-
-    # OpenXR runtime broker and services: first in the first <queries> (the manifest has two).
-    queries = root.find_all("queries")[0]
-    line = queries.line
-    intents = []
-    for action in ("org.khronos.openxr.OpenXRRuntimeService", "org.khronos.openxr.OpenXRApiLayerService"):
-        intent = new_element("intent", line)
-        intent.children.append(new_element("action", line, name=action))
-        intents.append(intent)
-    queries.children[0:0] = [
-        new_element("provider", line,
-                    authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker"),
-        *intents,
-    ]
-
-    # Quest metadata: last in <application>.
-    line = app.end_line
-    app.children += [
-        new_element("meta-data", line, name="com.oculus.supportedDevices", value="quest2|questpro|quest3|quest3s"),
-        new_element("meta-data", line, name="com.oculus.vr.focusaware", value=True),
-    ]
 
     # Launcher: from SplashActivity to GameActivity, with the VR categories.
     splash = _activity(app, "com.epicgames.ue4.SplashActivity")
@@ -110,8 +78,7 @@ def patch_manifest_tree(root: Element, debuggable: bool = True) -> None:
     line = lib_name.line
     flt = new_element("intent-filter", line)
     flt.children.append(new_element("action", line, name="android.intent.action.MAIN"))
-    for cat in ("android.intent.category.LAUNCHER", "org.khronos.openxr.intent.category.IMMERSIVE_HMD",
-                "com.oculus.intent.category.VR"):
+    for cat in ("android.intent.category.LAUNCHER",):
         flt.children.append(new_element("category", line, name=cat))
     game.children.insert(game.children.index(lib_name) + 1, flt)
 

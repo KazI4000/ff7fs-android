@@ -15,7 +15,7 @@
     </queries>
 
     <application
-        android:label="FF7FS VR Setup"
+        android:label="FF7FS Android Setup"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:extractNativeLibs="false"

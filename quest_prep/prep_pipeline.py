@@ -55,7 +55,7 @@ REPORT = PREP_OUT / "report.json"
 PYTHON_BASE_ASSET = "assets/prep/python_base.tar"
 LIB_DIR = "lib/arm64-v8a/"
 # Built on the PC, carried in the prep app's APK, added to the game's config split.
-GAME_LIBS = ("libopenxr_loader.so", "libff7fs_openxr.so", "libff7fs_host.so")
+GAME_LIBS = ("libff7fs_host.so",)
 DLC_PREFIX = "PersistentDownloadDir/"
 STAGES = ("Game files", "Catalog and paks", "In-game server", "Game APK", "DLC")
 BACKUP_SUFFIXES = (".npbk", ".vmdk")
@@ -119,7 +119,7 @@ def build_host_payloads(prep_apk: zipfile.ZipFile) -> dict[str, bytes]:
 def game_libs(prep_apk: zipfile.ZipFile) -> dict[str, bytes]:
     """In the order of bootstrap/build_quest.py (OpenXR, CPython, host), so the split is the same."""
     from quest_host.python_runtime import APK_LIBS
-    names = (*GAME_LIBS[:2], *sorted(APK_LIBS), GAME_LIBS[2])
+    names = (*sorted(APK_LIBS), GAME_LIBS[0])
     return {LIB_DIR + n: prep_apk.read(LIB_DIR + n) for n in names}
 
 

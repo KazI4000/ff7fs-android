@@ -50,7 +50,6 @@ SPLIT_NAMES = (
 )
 PACKAGE_APK = SPLIT_NAMES[0]
 LIBUE4 = "lib/arm64-v8a/libUE4.so"
-OPENXR_LIBS = ("lib/arm64-v8a/libopenxr_loader.so", "lib/arm64-v8a/libff7fs_openxr.so")
 APPGUARD_ASSETS = {"assets/agconfig", "assets/agmetainfo", "assets/m8a"}
 APPGUARD_LIBS = {"lib/arm64-v8a/libloader.so", "lib/arm64-v8a/libdiresu.so"}
 HOST_LIB_APK = "lib/arm64-v8a/libff7fs_host.so"
@@ -134,7 +133,7 @@ def signing_config(jdk_bin: Path) -> tuple[Path, str, str]:
         with tempfile.TemporaryDirectory(prefix="ff7fs_ks_") as tmp:  # keytool dislikes non-ASCII paths
             tmp_ks = Path(tmp) / ks.name
             subprocess.run(
-                [str(jdk_bin / "keytool.exe"), "-genkeypair", "-keystore", str(tmp_ks),
+                [str(jdk_bin / "keytool"), "-genkeypair", "-keystore", str(tmp_ks),
                  "-alias", "ff7fs-quest", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
                  "-storepass", "android", "-keypass", "android",
                  "-dname", "CN=FF7FS Quest Local Preservation, O=Community, C=US"],
@@ -163,17 +162,11 @@ def run_build_catalog() -> None:
         sys.argv = argv
 
 
-def build_native() -> tuple[Path, Path]:
-    from native_vr.build_openxr import build_openxr
-    return build_openxr()
-
-
 def patched_libue4(xapk: Path) -> bytes:
     sys.path.insert(0, str(ROOT / "patches" / "binary"))
     from patch_libue4 import patch_bytes  # shared with emulador-pc-git
-    from patch_libue4_quest import patch_bytes_quest
     data = patch_bytes(bytearray(read_libue4_from_xapk(xapk)))
-    return bytes(patch_bytes_quest(data))
+    return bytes(data)
 
 
 def build_host() -> dict[str, dict[str, bytes]]:
@@ -190,12 +183,12 @@ def build_host() -> dict[str, dict[str, bytes]]:
     return {"libs": libs, "assets": assets}
 
 
-def build_apks(xapk: Path, ff7fs_oxr: Path, oxr_loader: Path, host: dict[str, dict[str, bytes]]) -> dict:
+def build_apks(xapk: Path, host: dict[str, dict[str, bytes]]) -> dict:
     jdk_bin = toolchain.jdk_bin()
     bt = toolchain.build_tools()
     apktool = toolchain.apktool_jar()
     keystore, alias, password = signing_config(jdk_bin)
-    java = str(jdk_bin / "java.exe")
+    java = str(jdk_bin / "java")
 
     print("[build_quest] Patching libUE4.so (shared patches + Quest)...", flush=True)
     libue4 = patched_libue4(xapk)
@@ -212,23 +205,23 @@ def build_apks(xapk: Path, ff7fs_oxr: Path, oxr_loader: Path, host: dict[str, di
 
         decoded = tmp / "base_decoded"
         rebuilt = tmp / "base_rebuilt.apk"
-        subprocess.run([java, "-Xmx2g", "-jar", str(apktool), "d", "-f", str(tmp / PACKAGE_APK), "-o", str(decoded)],
+        subprocess.run(["apktool", "d", "-f", str(tmp / PACKAGE_APK), "-o", str(decoded)],
                        check=True)
         subprocess.run([sys.executable, str(ROOT / "patches" / "apk" / "patch_base.py"), str(decoded)], check=True)
-        subprocess.run([sys.executable, str(ROOT / "patches" / "apk" / "patch_quest.py"), str(decoded)], check=True)
-        subprocess.run([java, "-Xmx2g", "-jar", str(apktool), "b", "-f", str(decoded), "-o", str(rebuilt)], check=True)
+        subprocess.run([sys.executable, str(ROOT / "patches" / "apk" / "patch_android.py"), str(decoded)], check=True)
+        subprocess.run(["apktool", "b", "-f", "--use-aapt2", "--aapt", os.environ["FF7FS_AAPT2"], str(decoded), "-o", str(rebuilt)], check=True)
 
         plan = {
             PACKAGE_APK: (rebuilt, APPGUARD_ASSETS, {}, {}, host["assets"]),
             "config.arm64_v8a.apk": (
                 tmp / "config.arm64_v8a.apk", APPGUARD_LIBS, {LIBUE4: libue4},
-                {OPENXR_LIBS[0]: oxr_loader.read_bytes(), OPENXR_LIBS[1]: ff7fs_oxr.read_bytes(), **host["libs"]},
+                {**host["libs"]},
                 {},
             ),
             "obbassets.apk": (tmp / "obbassets.apk", set(), {}, {}, {}),
         }
         apksigner = bt / "lib" / "apksigner.jar"
-        zipalign = bt / "zipalign.exe"
+        zipalign = bt / "zipalign"
         for name, (source, excluded, replaced, added, assets) in plan.items():
             unsigned = tmp / f"{name}.unsigned"
             aligned = tmp / f"{name}.aligned"
@@ -251,7 +244,7 @@ def build_apks(xapk: Path, ff7fs_oxr: Path, oxr_loader: Path, host: dict[str, di
     with zipfile.ZipFile(APK_DIR / "config.arm64_v8a.apk") as z:
         info = z.getinfo(LIBUE4)
         assert info.compress_type == zipfile.ZIP_STORED and z.read(LIBUE4) == libue4
-        for lib in (*OPENXR_LIBS, *host["libs"]):
+        for lib in host["libs"]:
             li = z.getinfo(lib)
             assert li.compress_type == zipfile.ZIP_STORED and li.file_size > 0, lib
     with zipfile.ZipFile(APK_DIR / PACKAGE_APK) as z:
@@ -259,7 +252,7 @@ def build_apks(xapk: Path, ff7fs_oxr: Path, oxr_loader: Path, host: dict[str, di
             assert z.read(asset) == blob, asset
 
     report = {
-        "target": "Meta Quest 3 / OpenXR (Horizon OS, Android 14)",
+        "target": "Android Flatscreen (arm64-v8a)",
         "signing_alias": alias,
         "libUE4_patched_sha256": hashlib.sha256(libue4).hexdigest(),
         "apks": {p.name: {"bytes": p.stat().st_size, "sha256": sha256_file(p)} for p in sorted(APK_DIR.glob("*.apk"))},
@@ -343,24 +336,17 @@ def run_build(force: bool = False, skip_apks: bool = False) -> dict:
 
     # 4 + 5 + 6. Native OpenXR module, in-game host and APKs
     if not skip_apks:
-        native_sig = sig(hash_paths([ROOT / "native_vr" / "ff7fs_openxr.cpp", ROOT / "native_vr" / "build_openxr.py"]))
-        native_out = (BUILD / "native" / "libff7fs_openxr.so", BUILD / "native" / "libopenxr_loader.so")
-        if force or not all(p.is_file() for p in native_out) or hashes.get("native") != native_sig:
-            print("[build_quest] Building the OpenXR module...", flush=True)
-            build_native()
-            hashes["native"] = native_sig
-            save_stamp(stamp)
         print("[build_quest] Building the in-game host (paks, embedded Python, server)...", flush=True)
         host = build_host()
         host_sig = sig(*(hashlib.sha256(b).hexdigest() for _, b in sorted({**host["libs"], **host["assets"]}.items())))
         apk_sig = sig(
-            xapk_sig, hashes["native"], host_sig,
+            xapk_sig, host_sig,
             hash_paths(list((ROOT / "patches" / "binary").rglob("*.py")) + list((ROOT / "patches" / "apk").rglob("*.py"))),
             os.environ.get("FF7FS_QUEST_KEYSTORE", "local"),
         )
         if force or not all((APK_DIR / s).is_file() for s in SPLIT_NAMES) or hashes.get("apks") != apk_sig:
             print("[build_quest] Building the Quest APK splits...", flush=True)
-            build_apks(xapk, *native_out, host)
+            build_apks(xapk, host)
             hashes["apks"] = apk_sig
             save_stamp(stamp)
 

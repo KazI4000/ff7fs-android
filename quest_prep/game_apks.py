@@ -51,13 +51,13 @@ DexToolRunner = Callable[..., None]
 def patched_classes2(dex: bytes, run_dextool: DexToolRunner, work: Path) -> bytes:
     sys.path.insert(0, str(ROOT / "patches" / "apk"))
     import patch_base  # shared with emulador-pc-git
-    import patch_quest
+    import patch_android
     src = work / "classes2.dex"
     src.write_bytes(dex)
     smali = work / "smali"
     run_dextool("disassemble", str(src), str(smali / "smali_classes2"), *PATCHED_CLASSES)
     patch_base.patch_smali(smali)
-    patch_quest.patch_gameactivity(smali)
+    patch_android.patch_gameactivity(smali)
     out = work / "classes2.patched.dex"
     run_dextool("assemble", str(src), str(smali / "smali_classes2"), str(out))
     return out.read_bytes()
