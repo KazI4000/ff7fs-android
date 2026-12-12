@@ -37,8 +37,8 @@ RETIRED_PAKS = ("pakchunk9980_events-Android_ASTC_P.pak",)
 
 def build_host_lib() -> Path:
     from quest_host.python_runtime import python_include_dir
-    ndk_bin = toolchain.ndk_root() / "toolchains" / "llvm" / "prebuilt" / "windows-x86_64" / "bin"
-    clang = ndk_bin / "aarch64-linux-android29-clang.cmd"
+    ndk_bin = toolchain.ndk_root() / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin"
+    clang = ndk_bin / "aarch64-linux-android29-clang"
     if not clang.is_file():
         raise FileNotFoundError(f"Missing NDK clang: {clang}")
     OUT_DIR.mkdir(parents=True, exist_ok=True)

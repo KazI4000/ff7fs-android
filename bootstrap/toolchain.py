@@ -54,7 +54,7 @@ def _env_path(name: str) -> Path | None:
 
 def jdk_bin() -> Path:
     env = _env_path("FF7FS_JDK_BIN")
-    if env and (env / "java.exe").is_file():
+    if env and (env / "java").is_file():
         return env
     if (RUNTIME / "jdk21").is_dir():
         java = next((RUNTIME / "jdk21").rglob("bin/java.exe"), None)
@@ -68,14 +68,19 @@ def jdk_bin() -> Path:
 
 def build_tools() -> Path:
     env = _env_path("FF7FS_BUILD_TOOLS")
-    if env and (env / "zipalign.exe").is_file():
+    if env and (env / "zipalign").is_file():
         return env
     root = RUNTIME / "sdk" / "build-tools"
     if root.is_dir():
         for version in sorted((d for d in root.iterdir() if d.is_dir()), reverse=True):
-            if (version / "zipalign.exe").is_file() and (version / "lib" / "apksigner.jar").is_file():
+            if (version / "zipalign").is_file() and (version / "lib" / "apksigner.jar").is_file():
                 return version
-    raise FileNotFoundError("Android build-tools not found. Run `python bootstrap/fetch_runtime.py` or set FF7FS_BUILD_TOOLS.")
+    sys_bt = Path.home() / "android-sdk" / "build-tools"
+    if sys_bt.is_dir():
+        for v in sorted((d for d in sys_bt.iterdir() if d.is_dir()), reverse=True):
+            if (v / "zipalign").is_file() and (v / "lib" / "apksigner.jar").is_file():
+                return v
+    raise FileNotFoundError("Android build-tools not found. Set FF7FS_BUILD_TOOLS.")
 
 
 def apktool_jar() -> Path:
@@ -85,15 +90,23 @@ def apktool_jar() -> Path:
     jar = RUNTIME / "tools" / "apktool.jar"
     if jar.is_file():
         return jar
-    raise FileNotFoundError("apktool.jar not found. Run `python bootstrap/fetch_runtime.py --skip-sdk` or set FF7FS_APKTOOL_JAR.")
+    for cand in (Path("/usr/share/apktool/apktool.jar"), Path("/usr/local/bin/apktool.jar")):
+        if cand.is_file():
+            return cand
+    raise FileNotFoundError("apktool.jar not found. Set FF7FS_APKTOOL_JAR.")
 
 
 def ndk_root() -> Path:
     env = _env_path("FF7FS_NDK_ROOT")
     for cand in (env, RUNTIME / "ndk"):
-        if cand and (cand / "toolchains" / "llvm" / "prebuilt" / "windows-x86_64" / "bin").is_dir():
+        if cand and (cand / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin").is_dir():
             return cand
-    raise FileNotFoundError("Android NDK r27c not found. Run `python bootstrap/fetch_vr_toolchain.py` or set FF7FS_NDK_ROOT.")
+    sys_ndk = Path.home() / "android-sdk" / "ndk"
+    if sys_ndk.is_dir():
+        for v in sorted((d for d in sys_ndk.iterdir() if d.is_dir()), reverse=True):
+            if (v / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin").is_dir():
+                return v
+    raise FileNotFoundError("Android NDK not found. Set FF7FS_NDK_ROOT.")
 
 
 def openxr_dir() -> Path:
@@ -114,8 +127,8 @@ def adb() -> str:
     if env and env.is_file():
         return str(env)
     # SideQuest ships its own adb; reusing it avoids restarting the adb server SideQuest is using.
-    sidequest = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "SideQuest" / "resources" / "platform-tools" / "adb.exe"
-    for cand in (sidequest, RUNTIME / "sdk" / "platform-tools" / "adb.exe"):
+    sidequest = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "SideQuest" / "resources" / "platform-tools" / "adb"
+    for cand in (sidequest, RUNTIME / "sdk" / "platform-tools" / "adb"):
         if cand.is_file():
             return str(cand)
     found = shutil.which("adb")

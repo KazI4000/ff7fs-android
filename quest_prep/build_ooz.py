@@ -78,11 +78,7 @@ def sources() -> dict[str, bytes]:
 
 
 def build_ooz() -> Path:
-    clang = toolchain.ndk_root() / "toolchains" / "llvm" / "prebuilt" / "windows-x86_64" / "bin" / "clang++.exe"
-    if not clang.is_file():
-        raise FileNotFoundError(f"Missing NDK clang++: {clang}")
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    # clang/lld on Windows fail on non-ASCII paths (e.g. "Área de Trabalho"): build in %TEMP%.
     with tempfile.TemporaryDirectory(prefix="ff7fs_ooz_build_") as tmp_str:
         tmp = Path(tmp_str)
         for rel, data in sources().items():
@@ -90,9 +86,9 @@ def build_ooz() -> Path:
             (tmp / rel).write_bytes(data)
         out_tmp = tmp / OUT.name
         subprocess.run([
-            str(clang), "--target=aarch64-linux-android29", "-std=c++14", "-O2", "-w", "-fPIC", "-shared",
+            "g++", "-std=c++14", "-O2", "-w", "-fPIC", "-shared",
             "-fvisibility=hidden", f"-I{tmp}", *(str(tmp / n) for n in ("kraken.cpp", "lzna.cpp", "bitknit.cpp")),
-            "-static-libstdc++", "-Wl,-soname,libooz.so", "-Wl,--no-undefined", "-o", str(out_tmp),
+            "-Wl,-soname,libooz.so", "-Wl,--no-undefined", "-o", str(out_tmp),
         ], check=True)
         shutil.copy2(out_tmp, OUT)
     print(f"[build_ooz] {OUT.relative_to(ROOT)} ({OUT.stat().st_size:,} B)", flush=True)
