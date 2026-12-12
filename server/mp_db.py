@@ -32,7 +32,8 @@ DEFAULT_SERVER_CONFIG = {
     "host_boot_delay_sec": 3.5,      # Delay before Guests connect to Host's UE4 ListenServer (UDP 7777)
     "new_account_unlock_all": False, # Anti-gacha progression: Shop/Box unlocked, Season Pass earned by playing
     "public_host": "",               # Optional LAN/Tailscale/public IP advertised to remote UE4 clients
-    "listen_host_ip": "",            # Optional override for UE4 ListenServer IP sent to Guests
+    "listen_host_ip": "",
+    "udp_relay_port": 7777,
 }
 
 _lock = threading.RLock()

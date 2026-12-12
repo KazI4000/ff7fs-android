@@ -195,8 +195,10 @@ async def _dispatch_notifs(notifs: list[dict]):
 # MATCHMAKING QUEUE & CROSS-PLAY VIRTUAL LOBBY COORDINATOR (Phase 4)
 # =============================================================================
 # Key: (bm_id, map_id, join_type) -> {"players": [pid, ...], "region_id": int, "task": asyncio.Task | None}
-MATCH_QUEUE: dict[tuple[int, int, int], dict] = {}
-PLAYER_QUEUE_KEY: dict[int, tuple[int, int, int]] = {}
+REGION_NAMES: dict[int, str] = {1: "EU", 2: "NA", 3: "ASIA"}
+MATCH_QUEUE: dict[tuple[int, int, int, int], dict] = {}
+PLAYER_QUEUE_KEY: dict[int, tuple[int, int, int, int]] = {}
+UDP_RELAY_STATE: dict[str, object] = {"host_pid": 0, "host_ip": "", "host_udp_addr": None, "guest_addrs": set(), "packets_relayed": 0}
 # Players currently traveling/playing inside a battle (do NOT dissolve party on Lobby WS close!)
 IN_MATCH_PLAYERS: set[int] = set()
 # Per-host asyncio.Event triggered by POST /mp/match/host_ready once ListenServer UDP 7777 is live
@@ -367,6 +369,9 @@ async def _launch_battle_group(
         flush=True,
     )
 
+    if guests and host_ip not in ("127.0.0.1", "localhost", ""):
+        h_ip = (mp_state.PEER_INFO.get(int(host_pid)) or {}).get("remote_ip", "")
+        UDP_RELAY_STATE.update({"host_pid": int(host_pid), "host_ip": h_ip, "host_udp_addr": (h_ip, 7777) if h_ip else None, "guest_addrs": set()})
     await asyncio.sleep(0.35)
     # 1. Host opens ListenServer map (starts Pre-Battle Virtual Lobby on UDP 7777)
     await push_ws_to_player(host_pid, "notification/matching/succeed", {
@@ -994,8 +999,13 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
             "max_players": int(cfg.get("max_players", 32)),
             "ws_clients": len(STATE["ws_clients"]),
             "accounts": len(mp_db.list_all_accounts()),
+            "udp_relay_port": int(mp_db.get_server_config().get("udp_relay_port", 7777)),
+            "regions": {rn: sum(len(b.get("players", [])) for (rid, *_), b in MATCH_QUEUE.items() if rid == rk) for rk, rn in REGION_NAMES.items()},
             "time": _now_ms(),
         })
+
+    if request.path == "/mp/regions":
+        return web.json_response({"ok": True, "regions": [{"id": rk, "code": rn, "queued": sum(len(b.get("players", [])) for (rid, *_), b in MATCH_QUEUE.items() if rid == rk)} for rk, rn in REGION_NAMES.items()]})
 
     if request.path == "/mp/match/host_ready":
         jbody = decoded_json if isinstance(decoded_json, dict) else {}
@@ -1724,7 +1734,7 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
         )
 
         if is_queueable:
-            qkey = (int(mode_id), int(sel_map_id), int(sel_team))
+            qkey = (int(region_id) if int(region_id) in REGION_NAMES else 1, int(mode_id), int(sel_map_id), int(sel_team))
             for gp in party_pids:
                 _cancel_queue_entry(gp)
             bucket = MATCH_QUEUE.get(qkey)
@@ -1768,9 +1778,9 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
                 pids = list(b["players"])
                 for p in pids:
                     PLAYER_QUEUE_KEY.pop(p, None)
-                bm, mp_id, tm = key_ref
+                rk, bm, mp_id, tm = key_ref
                 await _launch_battle_group(
-                    pids, pids[0], bm, mp_id, tm, b["region_id"], send_start_notif=False,
+                    pids, pids[0], bm, mp_id, tm, rk, send_start_notif=False,
                 )
 
             asyncio.create_task(_ack_and_queue())
@@ -2784,6 +2794,28 @@ async def start_servers(host: str, http_port: int, https_port: int):
     else:
         print("[FF7FS Server] HTTPS disabled (certs missing or port=0)", flush=True)
 
+    relay_port = int(mp_db.get_server_config().get("udp_relay_port", 7777))
+    if relay_port > 0:
+        class _UdpRelay(asyncio.DatagramProtocol):
+            def connection_made(self, t): self.t = t
+            def datagram_received(self, data, addr):
+                hip, hudp, gs = str(UDP_RELAY_STATE.get("host_ip") or ""), UDP_RELAY_STATE.get("host_udp_addr"), UDP_RELAY_STATE["guest_addrs"]
+                if data.startswith(b"FF7H"):
+                    UDP_RELAY_STATE["host_ip"], UDP_RELAY_STATE["host_udp_addr"] = addr[0], addr
+                    return
+                if (hudp and addr == hudp) or (hip and addr[0] == hip and addr not in gs):
+                    UDP_RELAY_STATE["host_udp_addr"] = addr
+                    for g in list(gs): self.t.sendto(data, g)
+                else:
+                    gs.add(addr)
+                    tgt = hudp or ((hip, 7777) if hip else None)
+                    if tgt: self.t.sendto(data, tgt)
+                UDP_RELAY_STATE["packets_relayed"] = int(UDP_RELAY_STATE.get("packets_relayed", 0)) + 1
+        try:
+            await asyncio.get_running_loop().create_datagram_endpoint(_UdpRelay, local_addr=(host, relay_port))
+            print(f"[FF7FS Server] UDP   relay listening on udp://{host}:{relay_port}", flush=True)
+        except OSError as e:
+            print(f"[FF7FS Server] UDP   relay skipped ({e})", flush=True)
     print(f"[FF7FS Server] Logging all traffic to {REQUEST_LOG}", flush=True)
     asyncio.create_task(_watch_update_trigger())
     while True:

@@ -1,9 +1,2525 @@
 --- a/System/ConnectionManager.lua
 +++ b/System/ConnectionManager.lua
-@@ -558,6 +558,16 @@
- 			return
- 		end
- 
+@@ -1,1959 +1,2178 @@
+------------------------------------------------------
+---
+--- ConnectionManager
+---
+------------------------------------------------------
+-Global.ConnectionManager = class("ConnectionManager")
+-local MyClass = Global.ConnectionManager
+-
+-	MyClass.LOG_TAG = "ConnectionManager"
+-
+-	MyClass.ErrorType = {
+-		UNEXPECTED			= 0,
+-		HTTP_CONNECT		= 100,
+-		AUTH_CONNECT		= 200,
+-		WEB_SOCKET_CONNECT	= 400,
+-		TRAVEL				= 500,
+-		NETWORK				= 600,
+-		CRYPT				= 700,
+-		HTTP_RESPONCE		= 800
+-	}
+-
+-	MyClass.ConnectState = {
+-		CLOSED		= 0,
+-		CONNECTING	= 1,
+-		CONNECTED	= 2,
+-	}
+-
+-	MyClass.ListenerType = {
+-		CONNECTION	= 1,
+-		PACKET		= 2,
+-		PACKET_ALL	= 3,
+-		EVENT		= 4,
+-	}
+-
+-	MyClass.ConnectionListenerNames = {
+-		SUCCESS				= "onConnectSuccess",
+-		ERROR				= "onConnectError",
+-		HTTP_RESPONCE_ERROR	= "onHttpResponceError",
+-		PACKET_SEND_BEGIN	= "onPacketSendBegin",
+-		PACKET_SEND_END		= "onPacketSendEnd",
+-		PACKET_RECEIVE		= "onPacket",
+-		NEW_DLC				= "onNewDLC",
+-		APP_UPDATE			= "onAppUpdate",
+-		MAINTENANCE			= "onMaintenance",
+-		SOCKET_CLOSE		= "onConnectSocketClose",
+-	}
+-
+-	MyClass.EventListenerNames = {
+-
+-		AGREE_TREMS = "onEventAgreeTerms",
+-		AGREE_AGE_CONFIRMATION = "onEventAgeConfirmation",
+-		AGREE_PERSONAL_SHARE = "onEventPersonalShare",
+-		ACCOUNT_LINK = "onEventAccountLink",
+-		REFUND = "onEventRefund",
+-		SERVICE_END = "onEventServiceClose",
+-	}
+-
+-	MyClass.ErrorTypeString = {
+-		[MyClass.ErrorType.UNEXPECTED] = "CO1 ",
+-		[MyClass.ErrorType.HTTP_CONNECT] = "CO2 ",
+-		[MyClass.ErrorType.AUTH_CONNECT] = "CO3 ",
+-		[MyClass.ErrorType.WEB_SOCKET_CONNECT] = "CO4 ",
+-		[MyClass.ErrorType.CRYPT] = "CO5 ",
+-		[MyClass.ErrorType.HTTP_RESPONCE] = "CO6 ",
+-	}
+-
+-	MyClass.WEBSOCKET_INACTIVE_THRESHOLD = 30000
+-
+-	-----------------------------------------------------
+-	-- getIntance
+-	-----------------------------------------------------
+-	function MyClass.getInstance()
+-
+-		if not MyClass._instance then
+-			MyClass._instance = MyClass:create()
+-		end
+-		return MyClass._instance
+-	end
+-
+-	-----------------------------------------------------
+-	-- ctor
+-	-----------------------------------------------------
+-	function MyClass:ctor()
+-
+-		self._connectState = self.ConnectState.CLOSED
+-		self._isSending = false
+-		self._sendQueue = {}
+-		self._autoReconnectEnabled = false
+-		self._socket = nil
+-		self._lobbyUrl = nil
+-		self._webSocketUrl = nil
+-		self._proxy = nil
+-
+-		self._listeners = {}
+-		for _, listenerType in pairs( self.ListenerType ) do
+-			self._listeners[ listenerType ] = {}
+-		end
+-
+-		self:resetPathToPacketMap()
+-		self:initializeErrorHandle()
+-
+-		self._authProxy = nil
+-		self._successDelegate = nil
+-		self._failureDelegate = nil
+-
+-		self._prevTimestamp = 0
+-		self._prevMillisecond = 0
+-		self._redirectURL = nil
+-
+-		self._socketPingLastTime = nil
+-	end
+-
+-	-----------------------------------------------------
+-	-- dispose
+-	-----------------------------------------------------
+-	function MyClass:dispose()
+-
+-		self:close()
+-
+-		self._listeners = nil
+-		self._sendQueue = nil
+-		self._redirectURL = nil
+-		self._attestResultDelegateHandler = nil
+-	end
+-
+-	-----------------------------------------------------
+-	-- addListener
+-	-----------------------------------------------------
+-	function MyClass:addConnectionListener( listener, priority )
+-
+-		self:addListenerCore( self.ListenerType.CONNECTION, listener, priority )
+-	end
+-
+-	-----------------------------------------------------
+-	-- removeListener
+-	-----------------------------------------------------
+-	function MyClass:removeConnectionListener( listener )
+-
+-		self:removeListenerCore( self.ListenerType.CONNECTION, listener )
+-	end
+-
+-	-----------------------------------------------------
+-	-- addPacketListener
+-	-----------------------------------------------------
+-	function MyClass:addPacketListener( listener )
+-
+-		self:addListenerCore( self.ListenerType.PACKET, listener )
+-	end
+-
+-	-----------------------------------------------------
+-	-- removePacketListener
+-	-----------------------------------------------------
+-	function MyClass:removePacketListener( listener )
+-
+-		self:removeListenerCore( self.ListenerType.PACKET, listener )
+-	end
+-
+-	-----------------------------------------------------
+-	-- addPacketAllListener
+-	-----------------------------------------------------
+-	function MyClass:addPacketAllListener( listener )
+-
+-		self:addListenerCore( self.ListenerType.PACKET_ALL, listener )
+-	end
+-
+-	-----------------------------------------------------
+-	-- removePacketAllListener
+-	-----------------------------------------------------
+-	function MyClass:removePacketAllListener( listener )
+-
+-		self:removeListenerCore( self.ListenerType.PACKET_ALL, listener )
+-	end
+-
+-	-----------------------------------------------------
+-	-- addEventListener
+-	-----------------------------------------------------
+-	function MyClass:addEventListener( listener )
+-
+-		self:addListenerCore( self.ListenerType.EVENT, listener )
+-	end
+-
+-	-----------------------------------------------------
+-	-- removeEventListener
+-	-----------------------------------------------------
+-	function MyClass:removeEventListener( listener )
+-
+-		self:removeListenerCore( self.ListenerType.EVENT, listener )
+-	end
+-
+-	-----------------------------------------------------
+-	-- clearListeners
+-	-----------------------------------------------------
+-	function MyClass:clearAllListeners()
+-
+-		for _, listenerType in pairs( self.ListenerType ) do
+-			self._listeners[ listenerType ] = {}
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- dumpListeners
+-	-----------------------------------------------------
+-	function MyClass:dumpListeners()
+-
+-		printInfo( "----- dump from ConnectionManager:" )
+-		for listenerType, listeners in pairs( self._listeners ) do
+-			local listenerTypeName = table.keyof( self.ListenerType, ListenerType )
+-			for index = 1, #listeners do
+-				local listener = listeners[ index ]
+-				local className = ( listener.class or {} ).__cname or "no class"
+-				printInfo( "%s: %3d=%s <%s>", listenerTypeName, index, listener, className )
+-			end
+-		end
+-		printInfo( "----- end" )
+-	end
+-
+-	-----------------------------------------------------
+-	-- isConnected
+-	-----------------------------------------------------
+-	function MyClass:isConnected()
+-
+-		return self._connectState == self.ConnectState.CONNECTED
+-	end
+-
+-	-----------------------------------------------------
+-	-- isClosed
+-	-----------------------------------------------------
+-	function MyClass:isClosed()
+-
+-		return self._connectState == self.ConnectState.CLOSED
+-	end
+-
+-	-----------------------------------------------------
+-	-- close
+-	-----------------------------------------------------
+-	function MyClass:close( isRedirect )
+-
+-		if isRedirect == nil then
+-
+-			isRedirect = false
+-		end
+-
+-		self:onPacketSendEnd()
+-
+-		if self._socketPingTickHandler then
+-
+-			TickFrameManager.getInstance():unRegisterGlobalTickFunc( self._socketPingTickHandler )
+-			self._socketPingTickHandler = nil
+-		end
+-
+-		if not isRedirect then
+-
+-			self._sendQueue = {}
+-		end
+-
+-		self._connectState = self.ConnectState.CLOSED
+-		self._connectUrl = nil
+-
+-		if self._socket ~= nil then
+-			self._socket:Close()
+-			self._socket = nil
+-		end
+-
+-		self._redirectURL = nil
+-	end
+-
+-	-----------------------------------------------------
+-	-- setAutoReconnectEnabled
+-	-----------------------------------------------------
+-	function MyClass:setAutoReconnectEnabled( autoReconnectEnabled )
+-
+-		self._autoReconnectEnabled = autoReconnectEnabled
+-	end
+-
+-	-----------------------------------------------------
+-	-- isAutoReconnectEnabled
+-	-----------------------------------------------------
+-	function MyClass:isAutoReconnectEnabled()
+-
+-		return self._autoReconnectEnabled
+-	end
+-
+-	-----------------------------------------------------
+-	-- isPacketSending
+-	-----------------------------------------------------
+-	function MyClass:isPacketSending()
+-
+-		return self._isSending
+-	end
+-
+-	-----------------------------------------------------
+-	-- clearSendQueue
+-	-----------------------------------------------------
+-	function MyClass:clearSendQueue()
+-
+-		self._sendQueue = {}
+-	end
+-
+-	-----------------------------------------------------
+-	-- onTickSocketPing
+-	-----------------------------------------------------
+-	function MyClass:onTickSocketPing()
+-
+-		if self._socketPingLastTime ~= nil then
+-
+-			if self:UtcNowUnixTimestamp( true ) - self._socketPingLastTime >= self.WEBSOCKET_INACTIVE_THRESHOLD then
+-
+-				self:onConnectError( self.ErrorType.WEB_SOCKET_CONNECT )
+-			end
+-		end
+-	end
+-
+-------------------------------------------------------- connect -------------------------------------------------------
+-
+-	-----------------------------------------------------
+-	-- connect
+-	-----------------------------------------------------
+-	function MyClass:connect()
+-
+-		if self._connectState == self.ConnectState.CONNECTING then
+-			print( "Ignore connect() by already connecting!" )
+-			return
+-
+-		elseif self._connectState == self.ConnectState.CONNECTED then
+-			print( "reconnect" )
+-			self:close()
+-		end
+-
+-		self._connectState = self.ConnectState.CONNECTING
+-		self._socketPingLastTime = nil
+-
+-		self._socketPingTickHandler = handler( self, self.onTickSocketPing )
+-		TickFrameManager.getInstance():registerGlobalTickFunc( Define.TickFramePriority.SCENE, self._socketPingTickHandler )
+-
+-		if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
+-
+-			local failedCallback = function ()
+-
+-				self:close()
+-				if LoadingSystem.getInstance():isLoading() then
+-
+-					LoadingSystem.getInstance():endPlay()
+-				end
+-			end
+-
+-			local loginSuccessCallback = function ()
+-
+-				PurchaseManager.getInstance():getUserPrivilege( handler(self, self.authEntry), handler(self, failedCallback ) )
+-			end
+-
+-			PurchaseManager.getInstance():login( loginSuccessCallback, handler(self, failedCallback ) )
+-
+-		else
+-
+-			self:authEntry()
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- onConnectSuccess
+-	-----------------------------------------------------
+-	function MyClass:onConnectSuccess()
+-
+-		self._connectState = self.ConnectState.CONNECTED
+-
+-		self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.SUCCESS )
+-		self:sendQueuedPacketIfNeed()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onConnectError
+-	-----------------------------------------------------
+-	function MyClass:onConnectError( errorType, errorCode, packetData )
+-
+-		self:authProxyClear()
+-
+-		if errorType == self.ErrorType.WEB_SOCKET_CONNECT then
+-
+-			self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.ERROR, errorType, errorCode, packetData )
+-			return
+-		elseif errorType == self.ErrorType.HTTP_CONNECT then
+-
+-			print("Not Http Connected")
+-		elseif errorType == self.ErrorType.UNEXPECTED then
+-
+-			print("Not Received Packet Data")
+-		end
+-
+-		self:close()
+-		self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.ERROR, errorType, math.floor( errorCode ), packetData )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onPacketSendBegin
+-	-----------------------------------------------------
+-	function MyClass:onPacketSendBegin()
+-
+-		if self._proxy ~= nil then
+-
+-			self._proxy.OnSuccess:Clear()
+-			self._proxy.OnFailure:Clear()
+-			self._proxy = nil
+-		end
+-
+-		if not self._isSending then
+-			self._isSending = true
+-			self:dispatchListenerHandler( self.ListenerType.PACKET, self.ConnectionListenerNames.PACKET_SEND_BEGIN )
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- onPacketSendEnd
+-	-----------------------------------------------------
+-	function MyClass:onPacketSendEnd()
+-
+-		if self._proxy ~= nil then
+-			self._proxy.OnSuccess:Clear()
+-			self._proxy.OnFailure:Clear()
+-			self._proxy = nil
+-		end
+-
+-		if self._isSending then
+-			self._isSending = false
+-			self:dispatchListenerHandler( self.ListenerType.PACKET, self.ConnectionListenerNames.PACKET_SEND_END )
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- authEntry
+-	-----------------------------------------------------
+-	function MyClass:authEntry()
+-
+-		local worldContext = UEDataStore.getWorldContext()
+-		local appBundleVersion = tonumber( CommonUtility.getProjectVersion() )
+-		local deviceType = CommonUtility.convertDeviceTypeToInt( CommonUtility.getDeviceType() )
+-
+-		local entryUrl = self:getEntryUrl()
+-
+-		local data = {
+-			app_ver = appBundleVersion,
+-			device_type = deviceType,
+-			dlc_hash = UEDataStore.getDLCHash(),
+-			st_player_id = tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 )),
+-			super_user_hash = LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.SU_HASH, "" ),
+-			language = StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ),
+-			privacy_policy_id = LocalStorage.getIntegerForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.PRIVACY_POLICY_ID, 0 ),
+-			term_id = LocalStorage.getIntegerForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.TERM_ID, 0 ),
+-			bridge_region = StSystemLibrary.GetAppRegion()
+-		}
+-
+-		printInfo("[authEntry] device_type = %d, app_ver = %d, dlc_hash = %s", data.device_type, data.app_ver, data.dlc_hash)
+-
+-		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_AUTH_GATEWAY_DISPATCH, data )
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		self._authProxy = StHttpRequestCallbackProxy.PostRequest( worldContext, entryUrl, Define.PacketType.PK_AUTH_GATEWAY_DISPATCH.request_path, body, header )
+-		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onEntrySuccess ) )
+-		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onEntryFailure ) )
+-
+-		self._authProxy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onEntrySuccess
+-	-----------------------------------------------------
+-	function MyClass:onEntrySuccess( responceCode, resultState, resultData )
+-
+-		print( "onEntrySuccess()")
+-
+-		local isSuccess, packet = self:createReceiveAuthPacket( resultData )
+-
+-		if not isSuccess then
+-
+-			self:onConnectError( self.ErrorType.AUTH_CONNECT, responceCode, resultData )
+-			return
+-		end
+-
+-		printInfo("[onEntrySuccess] dlc_hash = %s, asset_url = %s", packet.data.dlc_hash, packet.data.asset_url)
+-
+-		if packet.state_code == Define.StateCode.GENERAL_REVIEW_REDIRECTION then
+-
+-			self:close( true )
+-			self._redirectURL = packet.data.review_auth_url
+-			ConnectionManager.getInstance():connect()
+-			return
+-
+-		elseif packet.state_code == Define.StateCode.GENERAL_APP_VERSION then
+-
+-			self:close()
+-			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.APP_UPDATE , packet.data, packet.state_code )
+-
+-			if LoadingSystem.getInstance():isLoading() then
+-				LoadingSystem.getInstance():endPlay()
+-			end
+-
+-			return
+-
+-		elseif tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 )) == 0
+-			and not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_ACCOUNT_LINK, false )
+-			and not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_ACCOUNT_LINK_CONFIRMATION, false )
+-			and not Config.IS_REVIEW then
+-
+-			self:close()
+-			self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.ACCOUNT_LINK )
+-
+-			if LoadingSystem.getInstance():isLoading() then
+-				LoadingSystem.getInstance():endPlay()
+-			end
+-
+-			return
+-
+-		elseif packet.state_code == Define.StateCode.GENERAL_DLC_VERSION then
+-
+-			self:close()
+-			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.NEW_DLC , packet.data, packet.state_code )
+-
+-			if LoadingSystem.getInstance():isLoading() then
+-				LoadingSystem.getInstance():endPlay()
+-			end
+-			return
+-
+-		elseif packet.state_code == Define.StateCode.GENERAL_MAINTENANCE then
+-
+-			self:close()
+-			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.MAINTENANCE , packet.data, packet.state_code )
+-
+-			if LoadingSystem.getInstance():isLoading() then
+-				LoadingSystem.getInstance():endPlay()
+-			end
+-			return
+-
+-		elseif packet.state_code ~= 0 then
+-
+-			printError( "state Code = %d", packet.state_code )
+-			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
+-			return
+-		end
+-
+-		self._authBaseUrl = packet.data.auth_url_base
+-		self._authParamUrl = packet.data.auth_url_param
+-
+-		if  packet.data.privacy_policy_id ~= nil
+-			and packet.data.term_id ~= nil
+-			and ( packet.data.privacy_policy_id ~= 0
+-			or packet.data.term_id ~= 0 ) then
+-
+-			local termInfo = {}
+-			termInfo.termId = packet.data.term_id
+-			termInfo.privacyPolicyId = packet.data.privacy_policy_id
+-			termInfo.termText = packet.data.text
+-
+-			self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.AGREE_TREMS, termInfo )
+-			self:close()
+-			LoadingSystem.getInstance():endPlay()
+-			return
+-		end
+-
+-		if not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_AGREE_AGE_CONFIRMATION, false )
+-			and CommonUtility.getAppRegion() == EStAppRegion.STAND_N
+-			and ( AppsFlyerUtility.getAttStatus() == EAttStatus.NOT_WORKED or AppsFlyerUtility.getAttStatus() == EAttStatus.AUTHORIZED ) then
+-
+-			self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.AGREE_AGE_CONFIRMATION )
+-			self:close()
+-			LoadingSystem.getInstance():endPlay()
+-
+-			return
+-		end
+-
+-		if not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_AGREE_PERSONAL_SHARE, false )
+-			and CommonUtility.getAppRegion() == EStAppRegion.STAND_N
+-			and LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_AGE_CONFIRMATION, true )
+-			and ( AppsFlyerUtility.getAttStatus() == EAttStatus.NOT_WORKED or AppsFlyerUtility.getAttStatus() == EAttStatus.AUTHORIZED ) then
+-
+-			self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.AGREE_PERSONAL_SHARE )
+-			self:close()
+-			LoadingSystem.getInstance():endPlay()
+-
+-			return
+-		end
+-
+-		self:createToken()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onEntryFailure
+-	-----------------------------------------------------
+-	function MyClass:onEntryFailure( responceCode, resultState, resultData )
+-
+-		if responceCode then
+-
+-			printError( "onEntryFailure: stateCode=%s", tostring( responceCode ) )
+-		end
+-
+-		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
+-	end
+-
+-	-----------------------------------------------------
+-	-- createToken
+-	-----------------------------------------------------
+-	function MyClass:createToken()
+-
+-		local worldContext = UEDataStore.getWorldContext()
+-		local deviceType = CommonUtility.convertDeviceTypeToInt( CommonUtility.getDeviceType() )
+-
+-		local data = {
+-			bridge_region = StSystemLibrary.GetAppRegion(),
+-			device_type = deviceType,
+-		}
+-
+-		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_AUTH_TOKEN_CREATE, data )
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		self._authProxy = StHttpRequestCallbackProxy.PostRequest( worldContext, self._authBaseUrl, self._authParamUrl, body, header )
+-		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onCreateTokenSuccess ) )
+-		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onCreateTokenFailure ) )
+-
+-		self._authProxy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onCreateTokenSuccess
+-	-----------------------------------------------------
+-	function MyClass:onCreateTokenSuccess( responceCode, resultState, resultData )
+-
+-		print( "onCreateTokenSuccess()" )
+-
+-		local isSuccess, packet = self:createReceiveAuthPacket( resultData )
+-
+-		if not isSuccess then
+-
+-			self:onConnectError( self.ErrorType.AUTH_CONNECT, responceCode, resultData )
+-			return
+-		end
+-
+-		if packet.state_code ~= 0 then
+-
+-			printError( "state Code = %d", packet.state_code )
+-			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
+-			return
+-		end
+-
+-		self._authParamUrl = packet.data.auth_url_param
+-
+-		self:createBridgeSessionId( packet.data.bridge_url, packet.data.native_token )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onCreateTokenFailure
+-	-----------------------------------------------------
+-	function MyClass:onCreateTokenFailure( responceCode, resultState, resultData )
+-
+-		if responceCode then
+-
+-			printError( "onCreateTokenFailure: stateCode=%s", tostring( responceCode ) )
+-		end
+-
+-		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
+-	end
+-
+-	-----------------------------------------------------
+-	-- createBridgeSessionId
+-	-----------------------------------------------------
+-	function MyClass:createBridgeSessionId( bridgeUrl, nativeToken )
+-
+-		local playerController = UEDataStore.getPlayerController()
+-		local worldContext = UEDataStore.getWorldContext()
+-		self._uuid = UEDataStore.getPlayerUUID()
+-
+-		if self._uuid == "" then
+-
+-			local newUUID = FGuid()
+-			newUUID = KismetGuidLibrary.NewGuid()
+-			self._uuid = StSystemLibrary.ConvGuidToString( newUUID )
+-		end
+-
+-		local deviceType = CommonUtility.convertDeviceTypeToInt( CommonUtility.getDeviceType() )
+-
+-		local data = {}
+-
+-		data.nativeToken = nativeToken
+-		if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
+-
+-			data.nsaIdToken = PurchaseManager.getInstance():getAuthToken()
+-		else
+-
+-			data.UUID = self._uuid
+-			data.deviceType = deviceType
+-		end
+-
+-		local body = rxiJson.encode(data)
+-
+-		self._authProxy = StHttpRequestCallbackProxy.PostRequest( worldContext, bridgeUrl, "", body, nil )
+-		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onCreateSessionIdSuccess ) )
+-		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onCreateSessionIdFailure ) )
+-
+-		self._authProxy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onCreateSessionIdSuccess
+-	-----------------------------------------------------
+-	function MyClass:onCreateSessionIdSuccess( responceCode, resultState, resultData )
+-
+-		print( "onCreateSessionIdSuccess()" )
+-
+-		local result = self:byteToString( resultData )
+-		local json = rxiJson.decode( result )
+-
+-		local isSuccess, sharedSecurityKey = StCryptLibrary.DecryptBase64( json.sharedSecurityKey, UEDataStore.getEncryptionKey() )
+-
+-		if not isSuccess then
+-			printError( "Is Failed DecryptBase64" )
+-			self:close()
+-			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE )
+-			return
+-		end
+-
+-		UEDataStore.setPlayerUUID( self._uuid )
+-
+-		StCryptLibrary.SetSharedToken( json.sharedSecurityKey .. json.nativeSessionId )
+-
+-		self:authProxyClear()
+-		self:updateSessionId( json.nativeSessionId )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onCreateSessionIdFailure
+-	-----------------------------------------------------
+-	function MyClass:onCreateSessionIdFailure( responceCode, resultState, resultData )
+-
+-		if responceCode then
+-
+-			printError( "onCreateSessionIdFailure: stateCode=%s", tostring( responceCode ) )
+-		end
+-
+-		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
+-	end
+-
+-	-----------------------------------------------------
+-	-- updateSessionId
+-	-----------------------------------------------------
+-	function MyClass:updateSessionId( nativeSessionId )
+-
+-		local worldContext = UEDataStore.getWorldContext()
+-
+-		local data = {
+-			native_session_id = nativeSessionId,
+-			bridge_region = StSystemLibrary.GetAppRegion(),
+-		}
+-
+-		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_AUTH_SESSION_UPDATE, data )
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		self._authProxy = StHttpRequestCallbackProxy.PostRequest( worldContext, self._authBaseUrl, self._authParamUrl, body, header )
+-		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onUpdateSessionIdSuccess ) )
+-		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onUpdateSessionIdFailure ) )
+-
+-		self._authProxy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onUpdateSessionIdSuccess
+-	-----------------------------------------------------
+-	function MyClass:onUpdateSessionIdSuccess( responceCode, resultState, resultData )
+-
+-		print( "onUpdateSessionIdSuccess()" )
+-
+-		local isSuccess, packet = self:createReceiveAuthPacket( resultData )
+-
+-		if not isSuccess then
+-
+-			self:onConnectError( self.ErrorType.AUTH_CONNECT, responceCode, resultData )
+-			return
+-		end
+-
+-		if packet.state_code ~= 0 then
+-
+-			printError( "state Code = %d", packet.state_code )
+-			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
+-			return
+-		end
+-
+-		local isAccountLink = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_ACCOUNT_LINK, false )
+-
+-		if isAccountLink then
+-
+-			self._authParamUrl = packet.data.account_url_param
+-
+-			self:accountLink( packet.data.session_id )
+-			return
+-		end
+-
+-		self._authParamUrl = packet.data.auth_url_param
+-		self:authProxyClear()
+-		self:authCertify( packet.data.session_id )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onUpdateSessionIdFailure
+-	-----------------------------------------------------
+-	function MyClass:onUpdateSessionIdFailure( responceCode, resultState, resultData )
+-
+-		if responceCode then
+-
+-			printError( "onUpdateSessionIdFailure: stateCode=%s", tostring( responceCode ) )
+-		end
+-
+-		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
+-	end
+-
+-	-----------------------------------------------------
+-	-- accountLink
+-	-----------------------------------------------------
+-	function MyClass:accountLink( sessionId )
+-
+-		local worldContext = UEDataStore.getWorldContext()
+-		StSystemLibrary.SetSessionCookie( UEDataStore.getWorldContext(), sessionId, self._authBaseUrl )
+-
+-		local isNewPlayer = false
+-
+-		if tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 ) ) == 0 then
+-
+-			isNewPlayer = true
+-		end
+-
+-		local data = {
+-
+-			session_id = sessionId,
+-			advertising_id = StSystemLibrary.GetUniqueAdvertisingId(),
+-			is_new_player = isNewPlayer,
+-		}
+-
+-		local isSuccess, body, header = self:createAuthEncryptRequestPacket( Define.PacketType.PK_AUTH_ACCOUNT_RESTORE, data )
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		LocalStorage.deleteForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_ACCOUNT_LINK )
+-
+-		self._authProxy = StHttpRequestCallbackProxyForEncrypt.PostRequestWithSession( worldContext, self._authBaseUrl, self._authParamUrl, body, header )
+-		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onAccountLinkSuccess ) )
+-		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onAccountLinkFailure ) )
+-
+-		self._authProxy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onAccountLinkSuccess
+-	-----------------------------------------------------
+-	function MyClass:onAccountLinkSuccess( responceCode, resultState, resultData )
+-
+-		self:authProxyClear()
+-
+-		local isSuccess, packet = self:createDecryptReceivePacket( resultData )
+-
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		if packet.state_code ~= 0 then
+-
+-			printError( "state Code = %d", packet.state_code )
+-			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
+-			return
+-		end
+-
+-		self:close()
+-		LoadingSystem.getInstance():endPlay()
+-		CommonUtility.launchUrlDefaultBrowser( packet.data.restore_url )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onAccountLinkFailure
+-	-----------------------------------------------------
+-	function MyClass:onAccountLinkFailure( responceCode, resultState, resultData )
+-
+-		if responceCode then
+-
+-			printError( "onAccountLinkFailure()" .. responceCode )
+-		end
+-
+-		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
+-	end
+-
+-	-----------------------------------------------------
+-	-- authCertify
+-	-----------------------------------------------------
+-	function MyClass:authCertify( sessionId )
+-
+-		local worldContext = UEDataStore.getWorldContext()
+-
+-		StSystemLibrary.SetSessionCookie( UEDataStore.getWorldContext(), sessionId, self._authBaseUrl )
+-
+-		local isNewPlayer = false
+-
+-		if tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 ) ) == 0 then
+-
+-			isNewPlayer = true
+-		end
+-
+-		local enableATT = ( AppsFlyerUtility.getAttStatus() == EAttStatus.NOT_WORKED or AppsFlyerUtility.getAttStatus() == EAttStatus.AUTHORIZED )
+-
+-		print("AppsFlyer enableATT " .. tostring(enableATT))
+-
+-		local data = {
+-			is_new_player = isNewPlayer,
+-			session_id = sessionId,
+-			advertising_id = StSystemLibrary.GetUniqueAdvertisingId(),
+-			is_tracking_enabled = StSystemLibrary.IsAdTrackingEnabled(),
+-			device_type = CommonUtility.convertDeviceTypeToInt( CommonUtility.getDeviceType() ),
+-			dlc_hash = UEDataStore.getDLCHash(),
+-			app_ver = tonumber( StSystemLibrary.GetProjectVersion() ),
+-			language = StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ),
+-			st_player_id = tonumber(LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 )),
+-			locale = CommonUtility.getCurrentLocale(),
+-			timezone = CommonUtility.getCurrentTimezone(),
+-			privacy_policy_id = LocalStorage.getIntegerForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.PRIVACY_POLICY_ID, 0 ),
+-			term_id = LocalStorage.getIntegerForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.TERM_ID, 0 ),
+-			is_att = enableATT,
+-			is_age_confirmation = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_AGE_CONFIRMATION, false ),
+-			is_ad_tracking = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_PERSONAL_SHARE, false ),
+-			device_name = CommonUtility.getDeviceName(),
+-		}
+-
+-		if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
+-
+-			local nsaIdToken = PurchaseManager.getInstance():getAuthToken()
+-			data.nsa_id_token = nsaIdToken
+-		else
+-
+-			data.bridge_uuid = UEDataStore.getPlayerUUID()
+-		end
+-
+-		dump(data)
+-
+-		local isSuccess, body, header = self:createAuthEncryptRequestPacket( Define.PacketType.PK_AUTH_AUTH_CERTIFY, data )
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		local agreePersonalShare = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_PERSONAL_SHARE, false )
+-		local agreeAgeConfirmation = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_AGE_CONFIRMATION, false )
+-
+-		if CommonUtility.getAppRegion() ~= EStAppRegion.STAND_J
+-			and (not agreePersonalShare or not agreeAgeConfirmation) then
+-
+-			AppsFlyerUtility.setAnonymizeUser( true )
+-		end
+-
+-		self._authProxy = StHttpRequestCallbackProxyForEncrypt.PostRequestWithSession( worldContext, self._authBaseUrl, self._authParamUrl, body, header )
+-		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onAuthCertifySuccess ) )
+-		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onAuthCertifyFailure ) )
+-
+-		self._authProxy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onAuthCertifySuccess
+-	-----------------------------------------------------
+-	function MyClass:onAuthCertifySuccess( responceCode, resultState, resultData )
+-
+-		self:authProxyClear()
+-
+-		local isSuccess, packet = self:createDecryptReceivePacket( resultData )
+-
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		if packet.state_code ~= 0 then
+-
+-			printError( "state Code = %d", packet.state_code )
+-			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
+-			return
+-		end
+-
+-		if CommonUtility.getAppRegion() ~= EStAppRegion.STAND_J
+-			and LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, "" )  == "" then
+-
+-			AppsFlyerUtility.setFirstInstall()
+-		end
+-
+-		AppsFlyerUtility.configure()
+-
+-		if packet.data.st_player_id ~= nil then
+-			LocalStorage.setStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, packet.data.st_player_id )
+-		end
+-
+-		if packet.data.super_user_hash ~= nil then
+-
+-			LocalStorage.setStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.SU_HASH, packet.data.super_user_hash )
+-		end
+-
+-		UEDataStore.setPlayerId( packet.data.st_player_id )
+-		UEDataStore.setPlayerName( packet.data.name )
+-		self._lobbyUrl = packet.data.lobby_url
+-		self._webSocketUrl = packet.data.notification_url
+-
+-		local isOpendRefund = packet.data.is_opened_refund
+-		if isOpendRefund ~= LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_OPEND_REFUND, false ) then
+-
+-			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_OPEND_REFUND, isOpendRefund )
+-		end
+-
+-		-- provisional
+-		-- I did not dare
+-		-- change gamelift UniqueNetId == session id
+-		if not LocalStorage.getBooleanForKey(Define.LocalStorageTableName.DEBUG, Define.LocalStorageKey.DEBUG_ENABLE_SIMULTANEOUS_LOGIN, false) then
+-			local worldContext = UEDataStore.getWorldContext()
+-			StSystemLibrary.SetCachedUniqueNetId( worldContext, packet.data.st_player_id )
+-		end
+-
+-		if packet.data.attestation_nonce ~= nil
+-		 	and packet.data.attestation_nonce ~= "" then
+-
+-			self:safetyNetLoad( packet.data.attestation_nonce )
+-		end
+-
+-		if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLICK_REFUND_BUTTON, false ) == true then
+-
+-			self:requestGemRefund( packet.data.session_id, packet.data.refund_url_param )
+-			return
+-		end
+-
+-		if packet.data.is_closed ~= nil then
+-
+-			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, packet.data.is_closed )
+-		end
+-
+-		if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, false ) then
+-
+-			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, true )
+-			self:notifyServiceEndEvent()
+-			return
+-		end
+-
+-		StSystemLibrary.SetSessionCookie( UEDataStore.getWorldContext(), packet.data.session_id, packet.data.lobby_url )
+-
+-		self:connectWebSocket( packet.data.session_id, self._webSocketUrl, packet.data.st_player_id )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onAuthCertifyFailure
+-	-----------------------------------------------------
+-	function MyClass:onAuthCertifyFailure( responceCode, resultState, resultData )
+-
+-		if responceCode then
+-
+-			printError( "onAuthCertifyFailure()" .. responceCode )
+-		end
+-
+-		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
+-
+-	end
+-
+-------------------------------------------------------- listeners -------------------------------------------------------
+-
+-	-----------------------------------------------------
+-	-- addListenerCore
+-	-----------------------------------------------------
+-	function MyClass:addListenerCore( listenerType, listener, priority )
+-
+-		local listeners = self._listeners[ listenerType ]
+-		if not listeners then
+-			printError( "Unexpected listenerType=%s", tostring( listenerType ) )
+-			return
+-		end
+-
+-		priority = priority or 0
+-		if type( priority ) ~= "number" then
+-			printError( "Unexpected type( priority )=%s", type( priority ) )
+-			return
+-		end
+-
+-		for index = 1, #listeners do
+-			if listeners[ index ].target == listener then
+-				printError( "listener has already added." )
+-				return
+-			end
+-		end
+-
+-		table.insert( listeners, { target = listener, priority = priority } )
+-		table.sort( listeners, function( left, right )
+-			return left.priority < right.priority
+-		end )
+-	end
+-
+-	-----------------------------------------------------
+-	-- removeListenerCore
+-	-----------------------------------------------------
+-	function MyClass:removeListenerCore( listenerType, listener )
+-
+-		local listeners = self._listeners[ listenerType ]
+-		if not listeners then
+-			printError( "Unexpected listenerType=%s", tostring( listenerType ) )
+-			return
+-		end
+-
+-		for index = 1, #listeners do
+-			if listeners[ index ].target == listener then
+-				table.remove( listeners, index )
+-				return
+-			end
+-		end
+-
+-		printError( "listener does not exist." )
+-	end
+-
+-	-----------------------------------------------------
+-	-- dispatchListenerHandler
+-	-----------------------------------------------------
+-	function MyClass:dispatchListenerHandler( listenerType, name, ... )
+-
+-		local listeners = self._listeners[ listenerType ]
+-		if not listeners then
+-			printError( "Unexpected listenerType=%s", tostring( listenerType ) )
+-			return
+-		end
+-
+-		for index = #listeners, 1, -1 do
+-
+-			if index < 1 then
+-				break
+-			end
+-
+-			local listener = listeners[ index ].target
+-			local listenerHandler = listener[ name ]
+-
+-			if type( listenerHandler ) == "function" then
+-				listenerHandler( listener, ... )
+-			end
+-		end
+-	end
+-
+-------------------------------------------------------- socket: provisional -------------------------------------------------------
+-
+-	-----------------------------------------------------
+-	-- connectWebSocket
+-	-----------------------------------------------------
+-	function MyClass:connectWebSocket( sessionId, socketUrl, stPlayerId )
+-
+-		local worldContext = UEDataStore.getWorldContext()
+-		local gameInstance = GameplayStatics.GetGameInstance( worldContext )
+-		local socket = gameInstance:GetOrCreateWebSocketClient()
+-
+-		if socket:IsConnected() then
+-			socket:Close()
+-		end
+-
+-		self._socket = socket:Connect( sessionId, socketUrl, stPlayerId )
+-
+-		if self._socketConnectCompleteHandler ~= nil then
+-
+-			self._socket.OnConnectCompleteDelegates:Remove( self._socketConnectCompleteHandler )
+-			self._socketConnectCompleteHandler = nil
+-		end
+-
+-		if self._socketCloseHandler ~= nil then
+-
+-			self._socket.OnClosedDelegates:Remove( self._socketCloseHandler )
+-			self._socketCloseHandler = nil
+-		end
+-
+-		if self._socketConnectErrorHandler ~= nil then
+-
+-			self._socket.OnConnectErrorDelegates:Remove( self._socketConnectErrorHandler )
+-			self._socketConnectErrorHandler = nil
+-		end
+-
+-		if self._socketReceivePacketHandler ~= nil then
+-
+-			self._socket.OnReceivePacketDelegates:Remove( self._socketReceivePacketHandler )
+-			self._socketReceivePacketHandler = nil
+-		end
+-
+-		if self._socketPingHandler ~= nil then
+-
+-			self._socket.OnPingDelegates:Remove( self._socketPingHandler )
+-			self._socketPingHandler = nil
+-		end
+-
+-		self._socketConnectCompleteHandler = self._socket.OnConnectCompleteDelegates:Add( handler( self, self.onSocketConnectComplete ) )
+-		self._socketCloseHandler = self._socket.OnClosedDelegates:Add( handler( self, self.onSocketClosed ) )
+-		self._socketConnectErrorHandler = self._socket.OnConnectErrorDelegates:Add( handler( self, self.onSocketConnectError ) )
+-		self._socketReceivePacketHandler = self._socket.OnReceivePacketDelegates:Add( handler( self, self.onSocketDataReceived ) )
+-		self._socketPingHandler = self._socket.OnPingDelegates:Add( handler( self, self.onSocketPing ) )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onSocketConnectComplete
+-	-----------------------------------------------------
+-	function MyClass:onSocketConnectComplete()
+-
+-		print( "onSocketConnectComplete()" )
+-
+-		self:onConnectSuccess()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onSocketClosed
+-	-----------------------------------------------------
+-	function MyClass:onSocketClosed()
+-
+-		print( "onSocketClosed()" )
+-
+-		if self:isConnected() then
+-
+-			self:onConnectError( self.ErrorType.WEB_SOCKET_CONNECT )
+-		end
+-
+-		self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.SOCKET_CLOSE )
+-		self._socketPingLastTime = nil
+-	end
+-
+-	-----------------------------------------------------
+-	-- onSocketConnectError
+-	-----------------------------------------------------
+-	function MyClass:onSocketConnectError( error )
+-
+-		print( "onSocketConnectError()", error )
+-
+-		self:onConnectError( self.ErrorType.WEB_SOCKET_CONNECT, error )
+-	end
+-
+-------------------------------------------------------- send -------------------------------------------------------
+-
+-	-----------------------------------------------------
+-	-- send
+-	-----------------------------------------------------
+-	function MyClass:send( packetType, packetData )
+-
+-		local packet = self:createPacket( packetType, packetData )
+-		if not packet then
+-			return
+-		end
+-
+-		self:reserveToSend( packet )
+-
+-		if not self:isConnected() and not self:isAutoReconnectEnabled() then
+-
+-			self:connect()
+-			return
+-		end
+-
+-		self:sendQueuedPacketIfNeed()
+-	end
+-
+-	-----------------------------------------------------
+-	-- createPacket
+-	-----------------------------------------------------
+-	function MyClass:createPacket( packetType, data )
+-
+-		if not packetType or not packetType.path then
+-			printError( "Unexpected packetType!" )
+-			dump( packetType )
+-			return nil
+-		end
+-
+-		return {
+-			path = packetType.path,
+-			data = data,
+-		}
+-	end
+-
+-	-----------------------------------------------------
+-	-- reserveToSend
+-	-----------------------------------------------------
+-	function MyClass:reserveToSend( packet )
+-
+-		table.insert( self._sendQueue, packet )
+-	end
+-
+-	-----------------------------------------------------
+-	-- sendPacket
+-	-----------------------------------------------------
+-	function MyClass:sendPacket( packet )
+-
+-		self:onPacketSendBegin()
+-
+-		local worldContext = UEDataStore.getWorldContext()
+-		local playerController = UEDataStore.getPlayerController()
+-		local body = self:msgPacking( packet )
+-		local header = StHttpHeader.Create( EStHeaderContentType.Binary )
+-		header:AddSessionHttpHeader( playerController, self._lobbyUrl )
+-		header:AddHttpHeader( "x-timestamp", tostring( self:UtcNowUnixTimestamp() ) )
+-
+-		local isSuccess, outBody = StCryptLibrary.Encrypt( body, nil )
+-		local packetType = self._pathToPacketTypeMap[ packet.path ]
+-		local requestPath = packetType.request_path
+-
+-		self._proxy = StHttpRequestCallbackProxyForEncrypt.PostRequestWithSession( worldContext, self._lobbyUrl, requestPath, outBody, header )
+-		self._proxy.OnSuccess:Add( self:packetHandler( packet.path, self.onSendPacketSuccess ) )
+-		self._proxy.OnFailure:Add( self:packetHandler( packet.path, self.onSendPacketFailure ) )
+-		self._proxy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- sendQueuedPacketIfNeed
+-	-----------------------------------------------------
+-	function MyClass:sendQueuedPacketIfNeed()
+-
+-		if self:isPacketSending() then
+-			return
+-		end
+-
+-		if #self._sendQueue == 0 then
+-			return
+-		end
+-
+-		local packet = self._sendQueue[ 1 ]
+-		self:sendPacket( packet )
+-	end
+-
+-	-----------------------------------------------------
+-	-- popPacketFromSendQueue
+-	-----------------------------------------------------
+-	function MyClass:popPacketFromSendQueue()
+-
+-		if #self._sendQueue == 0 then
+-			return
+-		end
+-
+-		table.remove( self._sendQueue, 1 )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onSendPacketSuccess
+-	-----------------------------------------------------
+-	function MyClass:onSendPacketSuccess( packetPath, responceCode, resultState, resultData )
+-
+-		print( "onSendPacketSuccess", packetPath, responceCode, resultState, resultData )
+-
+-		local isSuccess, packet = self:createDecryptReceivePacket( resultData )
+-
+-		if not isSuccess then
+-
+-			self:onConnectError( self.ErrorType.CRYPT, 0, resultData )
+-
+-			return
+-		end
+-
+-		local packetName = self._pathToPacketNameMap[ packetPath ]
+-
+-		if Define.PacketType.PK_DEBUG_PACKET then
+-
+-			packetName = "PK_DEBUG_PACKET"
+-		end
+-
+-		if packetName then
+-
+-			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE , packetName, packet.data, packet.state_code )
+-			self:dispatchListenerHandler( self.ListenerType.PACKET, packetName, packet.data, packet.state_code )
+-		end
+-
+-		self:popPacketFromSendQueue()
+-		self:onPacketSendEnd()
+-		self:sendQueuedPacketIfNeed()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onSendFailure
+-	-----------------------------------------------------
+-	function MyClass:onSendPacketFailure( packetPath, responceCode, resultState, resultData )
+-
+-		print( "onSendPacketFailure", packetPath, responceCode, resultState, resultData )
+-
+-		self:onPacketSendEnd()
+-		self:close()
+-		self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.HTTP_RESPONCE_ERROR, self.ErrorType.HTTP_RESPONCE , responceCode )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onSocketDataReceived
+-	-----------------------------------------------------
+-	function MyClass:onSocketDataReceived( packetPath, data )
+-		print( "onSocketDataReceived", packetPath, data )
+-
+-		--TODO:Change Define to packetPath
+-		local packetName = self._pathToPacketNameMap[ packetPath ]
+-		if packetName then
+-
+-			local jsonData = rxiJson.decode( data )
+-
+-			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE , packetName, jsonData, jsonData["state_code"] )
+-			self:dispatchListenerHandler( self.ListenerType.PACKET, packetName, jsonData, jsonData["state_code"] )
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- onSocketPing
+-	-----------------------------------------------------
+-	function MyClass:onSocketPing()
+-
+-		self._socketPingLastTime = self:UtcNowUnixTimestamp( true )
+-	end
+-
+-	-----------------------------------------------------
+-	-- packetHandler
+-	-----------------------------------------------------
+-	function MyClass:packetHandler( path, method )
+-
+-		return function( ... )
+-			return method( self, path, ... )
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- msgPacking
+-	-----------------------------------------------------
+-	function MyClass:msgPacking( packet )
+-
+-		local msgPack = encodeMsgPack( packet )
+-		local body = msgPack:GetBinary()
+-		local byteBody = { body:byte( 1,#body ) }
+-		local luaArray = slua.Array( EPropertyClass.Byte )
+-		for i = 1, #byteBody do
+-
+-			luaArray:Add( byteBody[ i ] )
+-		end
+-
+-		return luaArray
+-	end
+-
+-	-----------------------------------------------------
+-	-- msgUnPacking
+-	-----------------------------------------------------
+-	function MyClass:msgUnPacking( resultData )
+-
+-		local packet = FW.MsgPackData.Unpack( self:byteToString( resultData ) )
+-		return packet
+-	end
+-
+-	-----------------------------------------------------
+-	-- authProxyClear
+-	-----------------------------------------------------
+-	function MyClass:authProxyClear()
+-
+-		if self._successDelegate then
+-
+-			self._authProxy.OnSuccess:Remove( self._successDelegate )
+-			self._successDelegate = nil
+-		end
+-
+-		if self._failureDelegate then
+-
+-			self._authProxy.OnFailure:Remove( self._failureDelegate )
+-			self._failureDelegate = nil
+-		end
+-
+-		if self._authProxy then
+-
+-			self._authProxy.OnSuccess:Clear()
+-			self._authProxy.OnFailure:Clear()
+-			self._authProxy = nil
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- createRequestPacket
+-	-----------------------------------------------------
+-	function MyClass:createRequestPacket( packetType, data )
+-
+-		local packet = self:createPacket( packetType, data )
+-		local body = self:msgPacking( packet )
+-		local header = StHttpHeader.Create( EStHeaderContentType.Binary )
+-		header:AddHttpHeader( "x-timestamp", tostring( self:UtcNowUnixTimestamp() ) )
+-
+-		local isSuccess, outBody = StCryptLibrary.EncryptBase64( body, nil )
+-		if not isSuccess then
+-
+-			printError( "Is Failed EncryptBase64" )
+-			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE )
+-			return false
+-		end
+-		return true, outBody, header
+-	end
+-
+-	-----------------------------------------------------
+-	-- createAuthEncryptRequestPacket
+-	-----------------------------------------------------
+-	function MyClass:createAuthEncryptRequestPacket( packetType, data )
+-
+-		local packet = self:createPacket( packetType, data )
+-		local playerController = UEDataStore.getPlayerController()
+-		local body = self:msgPacking( packet )
+-		local header = StHttpHeader.Create( EStHeaderContentType.Binary )
+-
+-		header:AddSessionHttpHeader( playerController, self._authBaseUrl )
+-		header:AddHttpHeader( "x-timestamp", tostring( self:UtcNowUnixTimestamp() ) )
+-
+-		local isSuccess, outBody = StCryptLibrary.Encrypt( body, nil )
+-		if not isSuccess then
+-
+-			printError( "Is Failed Encrypt" )
+-			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE )
+-			return false
+-		end
+-
+-		return true, outBody, header
+-	end
+-
+-	-----------------------------------------------------
+-	-- createDecryptReceivePacket
+-	-----------------------------------------------------
+-	function MyClass:createDecryptReceivePacket( resultData )
+-
+-		local luaArray = slua.Array( EPropertyClass.Byte )
+-		local isSuccess, result = StCryptLibrary.Decrypt( resultData, luaArray )
+-		if not isSuccess then
+-
+-			self:onConnectError( self.ErrorType.CRYPT, 0, resultData )
+-			return false
+-		end
+-
+-
+-		local packet = self:msgUnPacking( result )
+-
+-		return true, packet
+-	end
+-
+-	-----------------------------------------------------
+-	-- createReceiveAuthPacket
+-	-----------------------------------------------------
+-	function MyClass:createReceiveAuthPacket( resultData )
+-
+-		self:authProxyClear()
+-		local luaArray = slua.Array( EPropertyClass.Byte )
+-		local isSuccess, result = StCryptLibrary.DecryptBase64( self:byteToString( resultData ), luaArray )
+-
+-		if not isSuccess then
+-
+-			printError( "Is Failed EncryptBase64" )
+-			return false
+-		end
+-
+-		local packet = self:msgUnPacking( result )
+-
+-		return true, packet
+-	end
+-
+-	-----------------------------------------------------
+-	-- getEntryUrl
+-	-----------------------------------------------------
+-	function MyClass:getEntryUrl()
+-
+-		if self._redirectURL then
+-
+-			return self._redirectURL
+-		end
+-
+-		local entryUrl = DebugDataStore.getDebugEntryUrl()
+-
+-		if entryUrl then
+-
+-			return entryUrl
+-		end
+-
+-		if Config.CONNECT_SERVER_LIST[Config.CONNECT_SERVER].entryUrl ~= "" then
+-
+-			return Config.CONNECT_SERVER_LIST[Config.CONNECT_SERVER].entryUrl
+-		end
+-
+-		return StSystemLibrary.GetHttpEndPointBaseURL( UEDataStore.getWorldContext() )
+-	end
+-
+-	-----------------------------------------------------
+-	-- getInfoUrl
+-	-----------------------------------------------------
+-	function MyClass:getInfoUrl()
+-
+-		local url = self:getEntryUrl()
+-
+-		url = string.gsub( url, "auth", "info" )
+-
+-		return url
+-	end
+-
+-	-----------------------------------------------------
+-	-- byteToString
+-	-----------------------------------------------------
+-	function MyClass:byteToString( data )
+-
+-		local byteTable = {}
+-		for i = 0, data:Num() - 1 do
+-
+-			table.insert( byteTable, string.char( data:Get( i ) ) )
+-		end
+-
+-		local str = table.concat( byteTable )
+-		return str
+-	end
+-
+-	-----------------------------------------------------
+-	-- socketReconnect
+-	-----------------------------------------------------
+-	function MyClass:socketReconnect()
+-
+-		self._connectState = self.ConnectState.CONNECTING
+-
+-		local sessionId = StSystemLibrary.GetSessionId( UEDataStore.getWorldContext(), self._lobbyUrl )
+-
+-		self:connectWebSocket( sessionId, self._webSocketUrl, UEDataStore.getPlayerId() )
+-	end
+-
+-	-----------------------------------------------------
+-	-- resetPathToPacketMap
+-	-----------------------------------------------------
+-	function MyClass:resetPathToPacketMap()
+-
+-		self._pathToPacketTypeMap = {}
+-		self._pathToPacketNameMap = {}
+-		for packetName, packetType in pairs( Define.PacketType ) do
+-			self._pathToPacketTypeMap[ packetType.path ] = packetType
+-			self._pathToPacketNameMap[ packetType.path ] = packetName
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- initializeErrorHandle
+-	-----------------------------------------------------
+-	function MyClass:initializeErrorHandle()
+-
+-		local worldContext = UEDataStore.getWorldContext()
+-
+-		local gameInstance = GameplayStatics.GetGameInstance( worldContext )
+-		gameInstance.OnTravelFailure:Add( handler( self, self.travelFailed ) )
+-		gameInstance.OnNetworkFailure:Add( handler( self, self.networkFailed ) )
+-	end
+-
+-	-----------------------------------------------------
+-	-- travelFailed
+-	-----------------------------------------------------
+-	function MyClass:travelFailed( errorCode, errorString )
+-
+-		SceneManager.getInstance():saveTravelOrNetworkErrorData( self.ErrorType.TRAVEL, errorCode, errorString )
+-	end
+-
+-	-----------------------------------------------------
+-	-- networkFailed
+-	-----------------------------------------------------
+-	function MyClass:networkFailed( errorCode, errorString )
+-
+-		SceneManager.getInstance():saveTravelOrNetworkErrorData( self.ErrorType.NETWORK, errorCode, errorString )
+-	end
+-
+-	-----------------------------------------------------
+-	-- UtcNowUnixTimestamp
+-	-----------------------------------------------------
+-	function MyClass:UtcNowUnixTimestamp( allowSystemTime )
+-
+-		if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
+-
+-			if allowSystemTime == true then
+-
+-				return StSystemLibrary.GetPlatformTimeMilliseconds()
+-			else
+-
+-				local utc = KismetMathLibrary.UtcNow()
+-				local timestamp = utc:ToUnixTimestamp();
+-
+-				local millisecond = nil
+-				if timestamp == self._prevTimestamp then
+-					millisecond = self._prevMillisecond + 1
+-				else
+-					millisecond = 0
+-				end
+-
+-				self._prevTimestamp = timestamp
+-				self._prevMillisecond = millisecond
+-
+-				return timestamp * 1000 + millisecond
+-			end
+-		else
+-
+-			local utc = KismetMathLibrary.UtcNow()
+-			return utc:ToUnixTimestamp() * 1000 + KismetMathLibrary.GetMillisecond( utc )
+-		end
+-	end
+-
+---==============================================================================================
+--- term load sequence
+---==============================================================================================
+-
+-	-----------------------------------------------------
+-	-- termLoad
+-	-----------------------------------------------------
+-	function MyClass:termLoad( finishCallback )
+-
+-		local entryUrl = self:getInfoUrl()
+-
+-		local data = {
+-			language = StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ),
+-			bridge_region = StSystemLibrary.GetAppRegion()
+-		}
+-
+-		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_INFO_TERM_LOAD, data )
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		self._termLoadFinishCallback = finishCallback
+-		self._termLoadProcy = StHttpRequestCallbackProxy.PostRequest( UEDataStore.getWorldContext(), entryUrl, Define.PacketType.PK_INFO_TERM_LOAD.request_path, body, header )
+-		self._termLoadSuccessDelegate = self._termLoadProcy.OnSuccess:Add( handler( self, self.onTermLoadSuccess ) )
+-		self._termLoadFailureDelegate = self._termLoadProcy.OnFailure:Add( handler( self, self.onTermLoadFailure ) )
+-
+-		LoadingSystem.getInstance():beginPlay()
+-
+-		self._termLoadProcy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onEntrySuccess
+-	-----------------------------------------------------
+-	function MyClass:onTermLoadSuccess( responceCode, resultState, resultData )
+-
+-		LoadingSystem.getInstance():endPlay()
+-
+-		local isSuccess, packet = self:createReceiveAuthPacket( resultData )
+-
+-		if not isSuccess then
+-
+-			self._termLoadFinishCallback( false )
+-			return
+-		end
+-
+-		if packet.state_code ~= 0 then
+-
+-			self._termLoadFinishCallback( false, stateCode )
+-			return
+-		end
+-
+-		local param = {}
+-
+-		param.termText = packet.data.text
+-
+-		self._termLoadFinishCallback( true, stateCode, param )
+-		self:termLoadClear()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onEntryFailure
+-	-----------------------------------------------------
+-	function MyClass:onTermLoadFailure( responceCode, resultState, resultData )
+-
+-		if responceCode then
+-
+-			printError( "onTermLoadFailure: stateCode=%s", tostring( responceCode ) )
+-		end
+-
+-		self._termLoadFinishCallback( false, responceCode )
+-		self:termLoadClear()
+-		LoadingSystem.getInstance():endPlay()
+-	end
+-
+-	-----------------------------------------------------
+-	-- termLoadClear
+-	-----------------------------------------------------
+-	function MyClass:termLoadClear()
+-
+-		self._termLoadFinishCallback = nil
+-		self._termLoadProcy = nil
+-		self._termLoadSuccessDelegate = nil
+-		self._termLoadFailureDelegate = nil
+-	end
+-
+---==============================================================================================
+--- get refund sequence
+---==============================================================================================
+-
+-	-----------------------------------------------------
+-	-- requestGemRefund
+-	-----------------------------------------------------
+-	function MyClass:requestGemRefund( sessionId, refundParamUrl )
+-
+-		local worldContext = UEDataStore.getWorldContext()
+-		StSystemLibrary.SetSessionCookie( worldContext, sessionId, self._authBaseUrl )
+-
+-		local data = {
+-
+-			session_id = sessionId,
+-		}
+-
+-		local isSuccess, body, header = self:createAuthEncryptRequestPacket( Define.PacketType.PK_AUTH_GEM_REFUND, data )
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLICK_REFUND_BUTTON, false )
+-
+-		self._authProxy = StHttpRequestCallbackProxyForEncrypt.PostRequestWithSession( worldContext, self._authBaseUrl, refundParamUrl, body, header )
+-		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onGetRefundInfoSuccess ) )
+-		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onGetRefundInfoFailure ) )
+-
+-		self._authProxy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onGetRefundInfoSuccess
+-	-----------------------------------------------------
+-	function MyClass:onGetRefundInfoSuccess( responceCode, resultState, resultData )
+-
+-		self:authProxyClear()
+-
+-		local isSuccess, packet = self:createDecryptReceivePacket( resultData )
+-
+-		if not isSuccess then
+-
+-			return
+-		end
+-
+-		if packet.state_code ~= 0 then
+-
+-			printError( "state Code = %d", packet.state_code )
+-			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
+-			return
+-		end
+-
+-		self:close()
+-		LoadingSystem.getInstance():endPlay()
+-		self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.REFUND, packet.data, packet.state_code )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onGetRefundInfoFailure
+-	-----------------------------------------------------
+-	function MyClass:onGetRefundInfoFailure( responceCode, resultState, resultData )
+-
+-		if responceCode then
+-
+-			printError( "onGetRefundInfoFailure()" .. responceCode )
+-		end
+-
+-		LoadingSystem.getInstance():endPlay()
+-		self:onConnectError( self.ErrorType.AUTH_CONNECT, responceCode, resultData )
+-	end
+-
+---==============================================================================================
+--- service end sequence
+---==============================================================================================
+-
+-	-----------------------------------------------------
+-	-- notifyServiceEndEvent
+-	-----------------------------------------------------
+-	function MyClass:notifyServiceEndEvent()
+-
+-		self:close()
+-		LoadingSystem.getInstance():endPlay()
+-		self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.SERVICE_END )
+-	end
+-
+---==============================================================================================
+--- safetynet sequence
+--- android only
+---==============================================================================================
+-
+-	-----------------------------------------------------
+-	-- safetyNetLoad
+-	-----------------------------------------------------
+-	function MyClass:safetyNetLoad( nonce )
+-
+-		self._nonce = nonce
+-
+-		self._attestResultDelegateHandler = slua.createDelegate( handler( self, self.onAttestResult ) )
+-
+-		AndroidSafetyNetLibrary.RequestAttestWithNonce( self._attestResultDelegateHandler, nonce )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onAttestResult
+-	-----------------------------------------------------
+-	function MyClass:onAttestResult( resultData )
+-
+-		local jws = resultData.resultCode
+-		local resultCode = resultData.resultCode
+-
+-		if resultData.isSuccess then
+-
+-			resultCode = ""
+-		else
+-
+-			jws = ""
+-		end
+-
+-		self:requestSafetyNet( jws, self._nonce, resultData.isSuccess, resultCode )
+-	end
+-
+-	-----------------------------------------------------
+-	-- termLoad
+-	-----------------------------------------------------
+-	function MyClass:requestSafetyNet( jws, nonce, isValid, resultCode )
+-		local entryUrl = self:getEntryUrl()
+-
+-		local data = {
+-			message = jws,
+-			nonce = nonce,
+-			is_valid_version = isValid,
+-			error_detail = resultCode,
+-		}
+-
+-		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_AUTH_ATTESTATION_ATTEST, data )
+-		if not isSuccess then
+-
+-			printError( "safetyNet failed" )
+-			return
+-		end
+-
+-		self._safetyNetProcy = StHttpRequestCallbackProxy.PostRequest( UEDataStore.getWorldContext(), entryUrl, Define.PacketType.PK_AUTH_ATTESTATION_ATTEST.request_path, body, header )
+-		self._safetyNetSuccessDelegate = self._safetyNetProcy.OnSuccess:Add( handler( self, self.onSafetyNetSuccess ) )
+-		self._safetyNetFailureDelegate = self._safetyNetProcy.OnFailure:Add( handler( self, self.onSafetyNetFailure ) )
+-
+-		self._safetyNetProcy:Activate()
+-	end
+-
+-	-----------------------------------------------------
+-	-- safetyNetClear
+-	-----------------------------------------------------
+-	function MyClass:safetyNetClear()
+-
+-		self._safetyNetProcy = nil
+-		self._nonce = nil
+-		self._safetyNetSuccessDelegate = nil
+-		self._safetyNetFailureDelegate = nil
+-	end
+-
+-	-----------------------------------------------------
+-	-- onSafetyNetSuccess
+-	-----------------------------------------------------
+-	function MyClass:onSafetyNetSuccess( responceCode, resultState, resultData )
+-
+-		print("onSafetyNetSuccess" .. tostring( responceCode ) )
+-
+-		self:safetyNetClear()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onSafetyNetFailure
+-	-----------------------------------------------------
+-	function MyClass:onSafetyNetFailure( responceCode, resultState, resultData )
+-
+-		print("onSafetyNetFailure" .. tostring( responceCode ) )
+-		self:safetyNetClear()
+-	end
+-
+-return MyClass
++-----------------------------------------------------
++--
++-- ConnectionManager
++--
++-----------------------------------------------------
++Global.ConnectionManager = class("ConnectionManager")
++local MyClass = Global.ConnectionManager
++
++	MyClass.LOG_TAG = "ConnectionManager"
++
++	MyClass.ErrorType = {
++		UNEXPECTED			= 0,
++		HTTP_CONNECT		= 100,
++		AUTH_CONNECT		= 200,
++		WEB_SOCKET_CONNECT	= 400,
++		TRAVEL				= 500,
++		NETWORK				= 600,
++		CRYPT				= 700,
++		HTTP_RESPONCE		= 800
++	}
++
++	MyClass.ConnectState = {
++		CLOSED		= 0,
++		CONNECTING	= 1,
++		CONNECTED	= 2,
++	}
++
++	MyClass.ListenerType = {
++		CONNECTION	= 1,
++		PACKET		= 2,
++		PACKET_ALL	= 3,
++		EVENT		= 4,
++	}
++
++	MyClass.ConnectionListenerNames = {
++		SUCCESS				= "onConnectSuccess",
++		ERROR				= "onConnectError",
++		HTTP_RESPONCE_ERROR	= "onHttpResponceError",
++		PACKET_SEND_BEGIN	= "onPacketSendBegin",
++		PACKET_SEND_END		= "onPacketSendEnd",
++		PACKET_RECEIVE		= "onPacket",
++		NEW_DLC				= "onNewDLC",
++		APP_UPDATE			= "onAppUpdate",
++		MAINTENANCE			= "onMaintenance",
++		SOCKET_CLOSE		= "onConnectSocketClose",
++	}
++
++	MyClass.EventListenerNames = {
++
++		AGREE_TREMS = "onEventAgreeTerms",
++		AGREE_AGE_CONFIRMATION = "onEventAgeConfirmation",
++		AGREE_PERSONAL_SHARE = "onEventPersonalShare",
++		ACCOUNT_LINK = "onEventAccountLink",
++		REFUND = "onEventRefund",
++		SERVICE_END = "onEventServiceClose",
++	}
++
++	MyClass.ErrorTypeString = {
++		[MyClass.ErrorType.UNEXPECTED] = "CO1 ",
++		[MyClass.ErrorType.HTTP_CONNECT] = "CO2 ",
++		[MyClass.ErrorType.AUTH_CONNECT] = "CO3 ",
++		[MyClass.ErrorType.WEB_SOCKET_CONNECT] = "CO4 ",
++		[MyClass.ErrorType.CRYPT] = "CO5 ",
++		[MyClass.ErrorType.HTTP_RESPONCE] = "CO6 ",
++	}
++
++	MyClass.WEBSOCKET_INACTIVE_THRESHOLD = 30000
++
++	-----------------------------------------------------
++	-- getIntance
++	-----------------------------------------------------
++	function MyClass.getInstance()
++
++		if not MyClass._instance then
++			MyClass._instance = MyClass:create()
++		end
++		return MyClass._instance
++	end
++
++	-----------------------------------------------------
++	-- ctor
++	-----------------------------------------------------
++	function MyClass:ctor()
++
++		self._connectState = self.ConnectState.CLOSED
++		self._isSending = false
++		self._sendQueue = {}
++		self._autoReconnectEnabled = false
++		self._socket = nil
++		self._lobbyUrl = nil
++		self._webSocketUrl = nil
++		self._proxy = nil
++
++		self._listeners = {}
++		for _, listenerType in pairs( self.ListenerType ) do
++			self._listeners[ listenerType ] = {}
++		end
++
++		self:resetPathToPacketMap()
++		self:initializeErrorHandle()
++
++		self._authProxy = nil
++		self._successDelegate = nil
++		self._failureDelegate = nil
++
++		self._prevTimestamp = 0
++		self._prevMillisecond = 0
++		self._redirectURL = nil
++
++		self._socketPingLastTime = nil
++	end
++
++	-----------------------------------------------------
++	-- dispose
++	-----------------------------------------------------
++	function MyClass:dispose()
++
++		self:close()
++
++		self._listeners = nil
++		self._sendQueue = nil
++		self._redirectURL = nil
++		self._attestResultDelegateHandler = nil
++	end
++
++	-----------------------------------------------------
++	-- addListener
++	-----------------------------------------------------
++	function MyClass:addConnectionListener( listener, priority )
++
++		self:addListenerCore( self.ListenerType.CONNECTION, listener, priority )
++	end
++
++	-----------------------------------------------------
++	-- removeListener
++	-----------------------------------------------------
++	function MyClass:removeConnectionListener( listener )
++
++		self:removeListenerCore( self.ListenerType.CONNECTION, listener )
++	end
++
++	-----------------------------------------------------
++	-- addPacketListener
++	-----------------------------------------------------
++	function MyClass:addPacketListener( listener )
++
++		self:addListenerCore( self.ListenerType.PACKET, listener )
++	end
++
++	-----------------------------------------------------
++	-- removePacketListener
++	-----------------------------------------------------
++	function MyClass:removePacketListener( listener )
++
++		self:removeListenerCore( self.ListenerType.PACKET, listener )
++	end
++
++	-----------------------------------------------------
++	-- addPacketAllListener
++	-----------------------------------------------------
++	function MyClass:addPacketAllListener( listener )
++
++		self:addListenerCore( self.ListenerType.PACKET_ALL, listener )
++	end
++
++	-----------------------------------------------------
++	-- removePacketAllListener
++	-----------------------------------------------------
++	function MyClass:removePacketAllListener( listener )
++
++		self:removeListenerCore( self.ListenerType.PACKET_ALL, listener )
++	end
++
++	-----------------------------------------------------
++	-- addEventListener
++	-----------------------------------------------------
++	function MyClass:addEventListener( listener )
++
++		self:addListenerCore( self.ListenerType.EVENT, listener )
++	end
++
++	-----------------------------------------------------
++	-- removeEventListener
++	-----------------------------------------------------
++	function MyClass:removeEventListener( listener )
++
++		self:removeListenerCore( self.ListenerType.EVENT, listener )
++	end
++
++	-----------------------------------------------------
++	-- clearListeners
++	-----------------------------------------------------
++	function MyClass:clearAllListeners()
++
++		for _, listenerType in pairs( self.ListenerType ) do
++			self._listeners[ listenerType ] = {}
++		end
++	end
++
++	-----------------------------------------------------
++	-- dumpListeners
++	-----------------------------------------------------
++	function MyClass:dumpListeners()
++
++		printInfo( "----- dump from ConnectionManager:" )
++		for listenerType, listeners in pairs( self._listeners ) do
++			local listenerTypeName = table.keyof( self.ListenerType, ListenerType )
++			for index = 1, #listeners do
++				local listener = listeners[ index ]
++				local className = ( listener.class or {} ).__cname or "no class"
++				printInfo( "%s: %3d=%s <%s>", listenerTypeName, index, listener, className )
++			end
++		end
++		printInfo( "----- end" )
++	end
++
++	-----------------------------------------------------
++	-- isConnected
++	-----------------------------------------------------
++	function MyClass:isConnected()
++
++		return self._connectState == self.ConnectState.CONNECTED
++	end
++
++	-----------------------------------------------------
++	-- isClosed
++	-----------------------------------------------------
++	function MyClass:isClosed()
++
++		return self._connectState == self.ConnectState.CLOSED
++	end
++
++	-----------------------------------------------------
++	-- close
++	-----------------------------------------------------
++	function MyClass:close( isRedirect )
++
++		if isRedirect == nil then
++
++			isRedirect = false
++		end
++
++		self:onPacketSendEnd()
++
++		if self._socketPingTickHandler then
++
++			TickFrameManager.getInstance():unRegisterGlobalTickFunc( self._socketPingTickHandler )
++			self._socketPingTickHandler = nil
++		end
++
++		if not isRedirect then
++
++			self._sendQueue = {}
++		end
++
++		self._connectState = self.ConnectState.CLOSED
++		self._connectUrl = nil
++
++		if self._socket ~= nil then
++			self._socket:Close()
++			self._socket = nil
++		end
++
++		self._redirectURL = nil
++	end
++
++	-----------------------------------------------------
++	-- setAutoReconnectEnabled
++	-----------------------------------------------------
++	function MyClass:setAutoReconnectEnabled( autoReconnectEnabled )
++
++		self._autoReconnectEnabled = autoReconnectEnabled
++	end
++
++	-----------------------------------------------------
++	-- isAutoReconnectEnabled
++	-----------------------------------------------------
++	function MyClass:isAutoReconnectEnabled()
++
++		return self._autoReconnectEnabled
++	end
++
++	-----------------------------------------------------
++	-- isPacketSending
++	-----------------------------------------------------
++	function MyClass:isPacketSending()
++
++		return self._isSending
++	end
++
++	-----------------------------------------------------
++	-- clearSendQueue
++	-----------------------------------------------------
++	function MyClass:clearSendQueue()
++
++		self._sendQueue = {}
++	end
++
++	-----------------------------------------------------
++	-- onTickSocketPing
++	-----------------------------------------------------
++	function MyClass:onTickSocketPing()
++
++		if self._socketPingLastTime ~= nil then
++
++			if self:UtcNowUnixTimestamp( true ) - self._socketPingLastTime >= self.WEBSOCKET_INACTIVE_THRESHOLD then
++
++				self:onConnectError( self.ErrorType.WEB_SOCKET_CONNECT )
++			end
++		end
++	end
++
++------------------------------------------------------- connect -------------------------------------------------------
++
++	-----------------------------------------------------
++	-- connect
++	-----------------------------------------------------
++	function MyClass:connect()
++
++		if self._connectState == self.ConnectState.CONNECTING then
++			print( "Ignore connect() by already connecting!" )
++			return
++
++		elseif self._connectState == self.ConnectState.CONNECTED then
++			print( "reconnect" )
++			self:close()
++		end
++
++		self._connectState = self.ConnectState.CONNECTING
++		self._socketPingLastTime = nil
++
++		self._socketPingTickHandler = handler( self, self.onTickSocketPing )
++		TickFrameManager.getInstance():registerGlobalTickFunc( Define.TickFramePriority.SCENE, self._socketPingTickHandler )
++
++		if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
++
++			local failedCallback = function ()
++
++				self:close()
++				if LoadingSystem.getInstance():isLoading() then
++
++					LoadingSystem.getInstance():endPlay()
++				end
++			end
++
++			local loginSuccessCallback = function ()
++
++				PurchaseManager.getInstance():getUserPrivilege( handler(self, self.authEntry), handler(self, failedCallback ) )
++			end
++
++			PurchaseManager.getInstance():login( loginSuccessCallback, handler(self, failedCallback ) )
++
++		else
++
++			self:authEntry()
++		end
++	end
++
++	-----------------------------------------------------
++	-- onConnectSuccess
++	-----------------------------------------------------
++	function MyClass:onConnectSuccess()
++
++		self._connectState = self.ConnectState.CONNECTED
++
++		self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.SUCCESS )
++		self:sendQueuedPacketIfNeed()
++	end
++
++	-----------------------------------------------------
++	-- onConnectError
++	-----------------------------------------------------
++	function MyClass:onConnectError( errorType, errorCode, packetData )
++
++		self:authProxyClear()
++
++		if errorType == self.ErrorType.WEB_SOCKET_CONNECT then
++
++			self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.ERROR, errorType, errorCode, packetData )
++			return
++		elseif errorType == self.ErrorType.HTTP_CONNECT then
++
++			print("Not Http Connected")
++		elseif errorType == self.ErrorType.UNEXPECTED then
++
++			print("Not Received Packet Data")
++		end
++
++		self:close()
++		self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.ERROR, errorType, math.floor( errorCode ), packetData )
++	end
++
++	-----------------------------------------------------
++	-- onPacketSendBegin
++	-----------------------------------------------------
++	function MyClass:onPacketSendBegin()
++
++		if self._proxy ~= nil then
++
++			self._proxy.OnSuccess:Clear()
++			self._proxy.OnFailure:Clear()
++			self._proxy = nil
++		end
++
++		if not self._isSending then
++			self._isSending = true
++			self:dispatchListenerHandler( self.ListenerType.PACKET, self.ConnectionListenerNames.PACKET_SEND_BEGIN )
++		end
++	end
++
++	-----------------------------------------------------
++	-- onPacketSendEnd
++	-----------------------------------------------------
++	function MyClass:onPacketSendEnd()
++
++		if self._proxy ~= nil then
++			self._proxy.OnSuccess:Clear()
++			self._proxy.OnFailure:Clear()
++			self._proxy = nil
++		end
++
++		if self._isSending then
++			self._isSending = false
++			self:dispatchListenerHandler( self.ListenerType.PACKET, self.ConnectionListenerNames.PACKET_SEND_END )
++		end
++	end
++
++	-----------------------------------------------------
++	-- authEntry
++	-----------------------------------------------------
++	function MyClass:authEntry()
++
++		local worldContext = UEDataStore.getWorldContext()
++		local appBundleVersion = tonumber( CommonUtility.getProjectVersion() )
++		local deviceType = CommonUtility.convertDeviceTypeToInt( CommonUtility.getDeviceType() )
++
++		local entryUrl = self:getEntryUrl()
++
++		local data = {
++			app_ver = appBundleVersion,
++			device_type = deviceType,
++			dlc_hash = UEDataStore.getDLCHash(),
++			st_player_id = tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 )),
++			super_user_hash = LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.SU_HASH, "" ),
++			language = StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ),
++			privacy_policy_id = LocalStorage.getIntegerForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.PRIVACY_POLICY_ID, 0 ),
++			term_id = LocalStorage.getIntegerForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.TERM_ID, 0 ),
++			bridge_region = StSystemLibrary.GetAppRegion()
++		}
++
++		printInfo("[authEntry] device_type = %d, app_ver = %d, dlc_hash = %s", data.device_type, data.app_ver, data.dlc_hash)
++
++		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_AUTH_GATEWAY_DISPATCH, data )
++		if not isSuccess then
++
++			return
++		end
++
++		self._authProxy = StHttpRequestCallbackProxy.PostRequest( worldContext, entryUrl, Define.PacketType.PK_AUTH_GATEWAY_DISPATCH.request_path, body, header )
++		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onEntrySuccess ) )
++		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onEntryFailure ) )
++
++		self._authProxy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- onEntrySuccess
++	-----------------------------------------------------
++	function MyClass:onEntrySuccess( responceCode, resultState, resultData )
++
++		print( "onEntrySuccess()")
++
++		local isSuccess, packet = self:createReceiveAuthPacket( resultData )
++
++		if not isSuccess then
++
++			self:onConnectError( self.ErrorType.AUTH_CONNECT, responceCode, resultData )
++			return
++		end
++
++		printInfo("[onEntrySuccess] dlc_hash = %s, asset_url = %s", packet.data.dlc_hash, packet.data.asset_url)
++
++		if packet.state_code == Define.StateCode.GENERAL_REVIEW_REDIRECTION then
++
++			self:close( true )
++			self._redirectURL = packet.data.review_auth_url
++			ConnectionManager.getInstance():connect()
++			return
++
++		elseif packet.state_code == Define.StateCode.GENERAL_APP_VERSION then
++
++			self:close()
++			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.APP_UPDATE , packet.data, packet.state_code )
++
++			if LoadingSystem.getInstance():isLoading() then
++				LoadingSystem.getInstance():endPlay()
++			end
++
++			return
++
++		elseif tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 )) == 0
++			and not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_ACCOUNT_LINK, false )
++			and not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_ACCOUNT_LINK_CONFIRMATION, false )
++			and not Config.IS_REVIEW then
++
++			self:close()
++			self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.ACCOUNT_LINK )
++
++			if LoadingSystem.getInstance():isLoading() then
++				LoadingSystem.getInstance():endPlay()
++			end
++
++			return
++
++		elseif packet.state_code == Define.StateCode.GENERAL_DLC_VERSION then
++
++			self:close()
++			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.NEW_DLC , packet.data, packet.state_code )
++
++			if LoadingSystem.getInstance():isLoading() then
++				LoadingSystem.getInstance():endPlay()
++			end
++			return
++
++		elseif packet.state_code == Define.StateCode.GENERAL_MAINTENANCE then
++
++			self:close()
++			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.MAINTENANCE , packet.data, packet.state_code )
++
++			if LoadingSystem.getInstance():isLoading() then
++				LoadingSystem.getInstance():endPlay()
++			end
++			return
++
++		elseif packet.state_code ~= 0 then
++
++			printError( "state Code = %d", packet.state_code )
++			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
++			return
++		end
++
++		self._authBaseUrl = packet.data.auth_url_base
++		self._authParamUrl = packet.data.auth_url_param
++
++		if  packet.data.privacy_policy_id ~= nil
++			and packet.data.term_id ~= nil
++			and ( packet.data.privacy_policy_id ~= 0
++			or packet.data.term_id ~= 0 ) then
++
++			local termInfo = {}
++			termInfo.termId = packet.data.term_id
++			termInfo.privacyPolicyId = packet.data.privacy_policy_id
++			termInfo.termText = packet.data.text
++
++			self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.AGREE_TREMS, termInfo )
++			self:close()
++			LoadingSystem.getInstance():endPlay()
++			return
++		end
++
 +		-- [FF7FS local preservation] Skip obsolete ad-tracking & age-confirmation popups (offline server has no ad networks)
 +		if not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_AGREE_AGE_CONFIRMATION, false ) then
 +			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_AGREE_AGE_CONFIRMATION, true )
@@ -14,13 +2530,139 @@
 +			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_PERSONAL_SHARE, false )
 +		end
 +
- 		if not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_AGREE_AGE_CONFIRMATION, false )
- 			and CommonUtility.getAppRegion() == EStAppRegion.STAND_N
- 			and ( AppsFlyerUtility.getAttStatus() == EAttStatus.NOT_WORKED or AppsFlyerUtility.getAttStatus() == EAttStatus.AUTHORIZED ) then
-@@ -691,6 +701,20 @@
- 
- 			data.UUID = self._uuid
- 			data.deviceType = deviceType
++		if not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_AGREE_AGE_CONFIRMATION, false )
++			and CommonUtility.getAppRegion() == EStAppRegion.STAND_N
++			and ( AppsFlyerUtility.getAttStatus() == EAttStatus.NOT_WORKED or AppsFlyerUtility.getAttStatus() == EAttStatus.AUTHORIZED ) then
++
++			self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.AGREE_AGE_CONFIRMATION )
++			self:close()
++			LoadingSystem.getInstance():endPlay()
++
++			return
++		end
++
++		if not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_AGREE_PERSONAL_SHARE, false )
++			and CommonUtility.getAppRegion() == EStAppRegion.STAND_N
++			and LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_AGE_CONFIRMATION, true )
++			and ( AppsFlyerUtility.getAttStatus() == EAttStatus.NOT_WORKED or AppsFlyerUtility.getAttStatus() == EAttStatus.AUTHORIZED ) then
++
++			self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.AGREE_PERSONAL_SHARE )
++			self:close()
++			LoadingSystem.getInstance():endPlay()
++
++			return
++		end
++
++		self:createToken()
++	end
++
++	-----------------------------------------------------
++	-- onEntryFailure
++	-----------------------------------------------------
++	function MyClass:onEntryFailure( responceCode, resultState, resultData )
++
++		if responceCode then
++
++			printError( "onEntryFailure: stateCode=%s", tostring( responceCode ) )
++		end
++
++		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
++	end
++
++	-----------------------------------------------------
++	-- createToken
++	-----------------------------------------------------
++	function MyClass:createToken()
++
++		local worldContext = UEDataStore.getWorldContext()
++		local deviceType = CommonUtility.convertDeviceTypeToInt( CommonUtility.getDeviceType() )
++
++		local data = {
++			bridge_region = StSystemLibrary.GetAppRegion(),
++			device_type = deviceType,
++		}
++
++		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_AUTH_TOKEN_CREATE, data )
++		if not isSuccess then
++
++			return
++		end
++
++		self._authProxy = StHttpRequestCallbackProxy.PostRequest( worldContext, self._authBaseUrl, self._authParamUrl, body, header )
++		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onCreateTokenSuccess ) )
++		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onCreateTokenFailure ) )
++
++		self._authProxy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- onCreateTokenSuccess
++	-----------------------------------------------------
++	function MyClass:onCreateTokenSuccess( responceCode, resultState, resultData )
++
++		print( "onCreateTokenSuccess()" )
++
++		local isSuccess, packet = self:createReceiveAuthPacket( resultData )
++
++		if not isSuccess then
++
++			self:onConnectError( self.ErrorType.AUTH_CONNECT, responceCode, resultData )
++			return
++		end
++
++		if packet.state_code ~= 0 then
++
++			printError( "state Code = %d", packet.state_code )
++			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
++			return
++		end
++
++		self._authParamUrl = packet.data.auth_url_param
++
++		self:createBridgeSessionId( packet.data.bridge_url, packet.data.native_token )
++	end
++
++	-----------------------------------------------------
++	-- onCreateTokenFailure
++	-----------------------------------------------------
++	function MyClass:onCreateTokenFailure( responceCode, resultState, resultData )
++
++		if responceCode then
++
++			printError( "onCreateTokenFailure: stateCode=%s", tostring( responceCode ) )
++		end
++
++		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
++	end
++
++	-----------------------------------------------------
++	-- createBridgeSessionId
++	-----------------------------------------------------
++	function MyClass:createBridgeSessionId( bridgeUrl, nativeToken )
++
++		local playerController = UEDataStore.getPlayerController()
++		local worldContext = UEDataStore.getWorldContext()
++		self._uuid = UEDataStore.getPlayerUUID()
++
++		if self._uuid == "" then
++
++			local newUUID = FGuid()
++			newUUID = KismetGuidLibrary.NewGuid()
++			self._uuid = StSystemLibrary.ConvGuidToString( newUUID )
++		end
++
++		local deviceType = CommonUtility.convertDeviceTypeToInt( CommonUtility.getDeviceType() )
++
++		local data = {}
++
++		data.nativeToken = nativeToken
++		if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
++
++			data.nsaIdToken = PurchaseManager.getInstance():getAuthToken()
++		else
++
++			data.UUID = self._uuid
++			data.deviceType = deviceType
 +		end
 +
 +		-- [FF7FS local preservation] Optional Zomboid-style personal server password & account profile (mp_client.json)
@@ -35,13 +2677,703 @@
 +			if mpCfg.account_password ~= nil and mpCfg.account_password ~= "" then
 +				data.accountPassword = tostring( mpCfg.account_password )
 +			end
- 		end
- 
- 		local body = rxiJson.encode(data)
-@@ -1388,6 +1412,15 @@
- 	function MyClass:onSocketDataReceived( packetPath, data )
- 		print( "onSocketDataReceived", packetPath, data )
- 
++		end
++
++		local body = rxiJson.encode(data)
++
++		self._authProxy = StHttpRequestCallbackProxy.PostRequest( worldContext, bridgeUrl, "", body, nil )
++		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onCreateSessionIdSuccess ) )
++		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onCreateSessionIdFailure ) )
++
++		self._authProxy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- onCreateSessionIdSuccess
++	-----------------------------------------------------
++	function MyClass:onCreateSessionIdSuccess( responceCode, resultState, resultData )
++
++		print( "onCreateSessionIdSuccess()" )
++
++		local result = self:byteToString( resultData )
++		local json = rxiJson.decode( result )
++
++		local isSuccess, sharedSecurityKey = StCryptLibrary.DecryptBase64( json.sharedSecurityKey, UEDataStore.getEncryptionKey() )
++
++		if not isSuccess then
++			printError( "Is Failed DecryptBase64" )
++			self:close()
++			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE )
++			return
++		end
++
++		UEDataStore.setPlayerUUID( self._uuid )
++
++		StCryptLibrary.SetSharedToken( json.sharedSecurityKey .. json.nativeSessionId )
++
++		self:authProxyClear()
++		self:updateSessionId( json.nativeSessionId )
++	end
++
++	-----------------------------------------------------
++	-- onCreateSessionIdFailure
++	-----------------------------------------------------
++	function MyClass:onCreateSessionIdFailure( responceCode, resultState, resultData )
++
++		if responceCode then
++
++			printError( "onCreateSessionIdFailure: stateCode=%s", tostring( responceCode ) )
++		end
++
++		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
++	end
++
++	-----------------------------------------------------
++	-- updateSessionId
++	-----------------------------------------------------
++	function MyClass:updateSessionId( nativeSessionId )
++
++		local worldContext = UEDataStore.getWorldContext()
++
++		local data = {
++			native_session_id = nativeSessionId,
++			bridge_region = StSystemLibrary.GetAppRegion(),
++		}
++
++		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_AUTH_SESSION_UPDATE, data )
++		if not isSuccess then
++
++			return
++		end
++
++		self._authProxy = StHttpRequestCallbackProxy.PostRequest( worldContext, self._authBaseUrl, self._authParamUrl, body, header )
++		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onUpdateSessionIdSuccess ) )
++		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onUpdateSessionIdFailure ) )
++
++		self._authProxy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- onUpdateSessionIdSuccess
++	-----------------------------------------------------
++	function MyClass:onUpdateSessionIdSuccess( responceCode, resultState, resultData )
++
++		print( "onUpdateSessionIdSuccess()" )
++
++		local isSuccess, packet = self:createReceiveAuthPacket( resultData )
++
++		if not isSuccess then
++
++			self:onConnectError( self.ErrorType.AUTH_CONNECT, responceCode, resultData )
++			return
++		end
++
++		if packet.state_code ~= 0 then
++
++			printError( "state Code = %d", packet.state_code )
++			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
++			return
++		end
++
++		local isAccountLink = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_ACCOUNT_LINK, false )
++
++		if isAccountLink then
++
++			self._authParamUrl = packet.data.account_url_param
++
++			self:accountLink( packet.data.session_id )
++			return
++		end
++
++		self._authParamUrl = packet.data.auth_url_param
++		self:authProxyClear()
++		self:authCertify( packet.data.session_id )
++	end
++
++	-----------------------------------------------------
++	-- onUpdateSessionIdFailure
++	-----------------------------------------------------
++	function MyClass:onUpdateSessionIdFailure( responceCode, resultState, resultData )
++
++		if responceCode then
++
++			printError( "onUpdateSessionIdFailure: stateCode=%s", tostring( responceCode ) )
++		end
++
++		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
++	end
++
++	-----------------------------------------------------
++	-- accountLink
++	-----------------------------------------------------
++	function MyClass:accountLink( sessionId )
++
++		local worldContext = UEDataStore.getWorldContext()
++		StSystemLibrary.SetSessionCookie( UEDataStore.getWorldContext(), sessionId, self._authBaseUrl )
++
++		local isNewPlayer = false
++
++		if tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 ) ) == 0 then
++
++			isNewPlayer = true
++		end
++
++		local data = {
++
++			session_id = sessionId,
++			advertising_id = StSystemLibrary.GetUniqueAdvertisingId(),
++			is_new_player = isNewPlayer,
++		}
++
++		local isSuccess, body, header = self:createAuthEncryptRequestPacket( Define.PacketType.PK_AUTH_ACCOUNT_RESTORE, data )
++		if not isSuccess then
++
++			return
++		end
++
++		LocalStorage.deleteForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_ACCOUNT_LINK )
++
++		self._authProxy = StHttpRequestCallbackProxyForEncrypt.PostRequestWithSession( worldContext, self._authBaseUrl, self._authParamUrl, body, header )
++		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onAccountLinkSuccess ) )
++		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onAccountLinkFailure ) )
++
++		self._authProxy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- onAccountLinkSuccess
++	-----------------------------------------------------
++	function MyClass:onAccountLinkSuccess( responceCode, resultState, resultData )
++
++		self:authProxyClear()
++
++		local isSuccess, packet = self:createDecryptReceivePacket( resultData )
++
++		if not isSuccess then
++
++			return
++		end
++
++		if packet.state_code ~= 0 then
++
++			printError( "state Code = %d", packet.state_code )
++			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
++			return
++		end
++
++		self:close()
++		LoadingSystem.getInstance():endPlay()
++		CommonUtility.launchUrlDefaultBrowser( packet.data.restore_url )
++	end
++
++	-----------------------------------------------------
++	-- onAccountLinkFailure
++	-----------------------------------------------------
++	function MyClass:onAccountLinkFailure( responceCode, resultState, resultData )
++
++		if responceCode then
++
++			printError( "onAccountLinkFailure()" .. responceCode )
++		end
++
++		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
++	end
++
++	-----------------------------------------------------
++	-- authCertify
++	-----------------------------------------------------
++	function MyClass:authCertify( sessionId )
++
++		local worldContext = UEDataStore.getWorldContext()
++
++		StSystemLibrary.SetSessionCookie( UEDataStore.getWorldContext(), sessionId, self._authBaseUrl )
++
++		local isNewPlayer = false
++
++		if tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 ) ) == 0 then
++
++			isNewPlayer = true
++		end
++
++		local enableATT = ( AppsFlyerUtility.getAttStatus() == EAttStatus.NOT_WORKED or AppsFlyerUtility.getAttStatus() == EAttStatus.AUTHORIZED )
++
++		print("AppsFlyer enableATT " .. tostring(enableATT))
++
++		local data = {
++			is_new_player = isNewPlayer,
++			session_id = sessionId,
++			advertising_id = StSystemLibrary.GetUniqueAdvertisingId(),
++			is_tracking_enabled = StSystemLibrary.IsAdTrackingEnabled(),
++			device_type = CommonUtility.convertDeviceTypeToInt( CommonUtility.getDeviceType() ),
++			dlc_hash = UEDataStore.getDLCHash(),
++			app_ver = tonumber( StSystemLibrary.GetProjectVersion() ),
++			language = StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ),
++			st_player_id = tonumber(LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 )),
++			locale = CommonUtility.getCurrentLocale(),
++			timezone = CommonUtility.getCurrentTimezone(),
++			privacy_policy_id = LocalStorage.getIntegerForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.PRIVACY_POLICY_ID, 0 ),
++			term_id = LocalStorage.getIntegerForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.TERM_ID, 0 ),
++			is_att = enableATT,
++			is_age_confirmation = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_AGE_CONFIRMATION, false ),
++			is_ad_tracking = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_PERSONAL_SHARE, false ),
++			device_name = CommonUtility.getDeviceName(),
++		}
++
++		if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
++
++			local nsaIdToken = PurchaseManager.getInstance():getAuthToken()
++			data.nsa_id_token = nsaIdToken
++		else
++
++			data.bridge_uuid = UEDataStore.getPlayerUUID()
++		end
++
++		dump(data)
++
++		local isSuccess, body, header = self:createAuthEncryptRequestPacket( Define.PacketType.PK_AUTH_AUTH_CERTIFY, data )
++		if not isSuccess then
++
++			return
++		end
++
++		local agreePersonalShare = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_PERSONAL_SHARE, false )
++		local agreeAgeConfirmation = LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.AGREE_AGE_CONFIRMATION, false )
++
++		if CommonUtility.getAppRegion() ~= EStAppRegion.STAND_J
++			and (not agreePersonalShare or not agreeAgeConfirmation) then
++
++			AppsFlyerUtility.setAnonymizeUser( true )
++		end
++
++		self._authProxy = StHttpRequestCallbackProxyForEncrypt.PostRequestWithSession( worldContext, self._authBaseUrl, self._authParamUrl, body, header )
++		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onAuthCertifySuccess ) )
++		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onAuthCertifyFailure ) )
++
++		self._authProxy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- onAuthCertifySuccess
++	-----------------------------------------------------
++	function MyClass:onAuthCertifySuccess( responceCode, resultState, resultData )
++
++		self:authProxyClear()
++
++		local isSuccess, packet = self:createDecryptReceivePacket( resultData )
++
++		if not isSuccess then
++
++			return
++		end
++
++		if packet.state_code ~= 0 then
++
++			printError( "state Code = %d", packet.state_code )
++			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
++			return
++		end
++
++		if CommonUtility.getAppRegion() ~= EStAppRegion.STAND_J
++			and LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, "" )  == "" then
++
++			AppsFlyerUtility.setFirstInstall()
++		end
++
++		AppsFlyerUtility.configure()
++
++		if packet.data.st_player_id ~= nil then
++			LocalStorage.setStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, packet.data.st_player_id )
++		end
++
++		if packet.data.super_user_hash ~= nil then
++
++			LocalStorage.setStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.SU_HASH, packet.data.super_user_hash )
++		end
++
++		UEDataStore.setPlayerId( packet.data.st_player_id )
++		UEDataStore.setPlayerName( packet.data.name )
++		self._lobbyUrl = packet.data.lobby_url
++		self._webSocketUrl = packet.data.notification_url
++
++		local isOpendRefund = packet.data.is_opened_refund
++		if isOpendRefund ~= LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_OPEND_REFUND, false ) then
++
++			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_OPEND_REFUND, isOpendRefund )
++		end
++
++		-- provisional
++		-- I did not dare
++		-- change gamelift UniqueNetId == session id
++		if not LocalStorage.getBooleanForKey(Define.LocalStorageTableName.DEBUG, Define.LocalStorageKey.DEBUG_ENABLE_SIMULTANEOUS_LOGIN, false) then
++			local worldContext = UEDataStore.getWorldContext()
++			StSystemLibrary.SetCachedUniqueNetId( worldContext, packet.data.st_player_id )
++		end
++
++		if packet.data.attestation_nonce ~= nil
++		 	and packet.data.attestation_nonce ~= "" then
++
++			self:safetyNetLoad( packet.data.attestation_nonce )
++		end
++
++		if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLICK_REFUND_BUTTON, false ) == true then
++
++			self:requestGemRefund( packet.data.session_id, packet.data.refund_url_param )
++			return
++		end
++
++		if packet.data.is_closed ~= nil then
++
++			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, packet.data.is_closed )
++		end
++
++		if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, false ) then
++
++			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, true )
++			self:notifyServiceEndEvent()
++			return
++		end
++
++		StSystemLibrary.SetSessionCookie( UEDataStore.getWorldContext(), packet.data.session_id, packet.data.lobby_url )
++
++		self:connectWebSocket( packet.data.session_id, self._webSocketUrl, packet.data.st_player_id )
++	end
++
++	-----------------------------------------------------
++	-- onAuthCertifyFailure
++	-----------------------------------------------------
++	function MyClass:onAuthCertifyFailure( responceCode, resultState, resultData )
++
++		if responceCode then
++
++			printError( "onAuthCertifyFailure()" .. responceCode )
++		end
++
++		self:onConnectError( self.ErrorType.HTTP_CONNECT, responceCode, resultData )
++
++	end
++
++------------------------------------------------------- listeners -------------------------------------------------------
++
++	-----------------------------------------------------
++	-- addListenerCore
++	-----------------------------------------------------
++	function MyClass:addListenerCore( listenerType, listener, priority )
++
++		local listeners = self._listeners[ listenerType ]
++		if not listeners then
++			printError( "Unexpected listenerType=%s", tostring( listenerType ) )
++			return
++		end
++
++		priority = priority or 0
++		if type( priority ) ~= "number" then
++			printError( "Unexpected type( priority )=%s", type( priority ) )
++			return
++		end
++
++		for index = 1, #listeners do
++			if listeners[ index ].target == listener then
++				printError( "listener has already added." )
++				return
++			end
++		end
++
++		table.insert( listeners, { target = listener, priority = priority } )
++		table.sort( listeners, function( left, right )
++			return left.priority < right.priority
++		end )
++	end
++
++	-----------------------------------------------------
++	-- removeListenerCore
++	-----------------------------------------------------
++	function MyClass:removeListenerCore( listenerType, listener )
++
++		local listeners = self._listeners[ listenerType ]
++		if not listeners then
++			printError( "Unexpected listenerType=%s", tostring( listenerType ) )
++			return
++		end
++
++		for index = 1, #listeners do
++			if listeners[ index ].target == listener then
++				table.remove( listeners, index )
++				return
++			end
++		end
++
++		printError( "listener does not exist." )
++	end
++
++	-----------------------------------------------------
++	-- dispatchListenerHandler
++	-----------------------------------------------------
++	function MyClass:dispatchListenerHandler( listenerType, name, ... )
++
++		local listeners = self._listeners[ listenerType ]
++		if not listeners then
++			printError( "Unexpected listenerType=%s", tostring( listenerType ) )
++			return
++		end
++
++		for index = #listeners, 1, -1 do
++
++			if index < 1 then
++				break
++			end
++
++			local listener = listeners[ index ].target
++			local listenerHandler = listener[ name ]
++
++			if type( listenerHandler ) == "function" then
++				listenerHandler( listener, ... )
++			end
++		end
++	end
++
++------------------------------------------------------- socket: provisional -------------------------------------------------------
++
++	-----------------------------------------------------
++	-- connectWebSocket
++	-----------------------------------------------------
++	function MyClass:connectWebSocket( sessionId, socketUrl, stPlayerId )
++
++		local worldContext = UEDataStore.getWorldContext()
++		local gameInstance = GameplayStatics.GetGameInstance( worldContext )
++		local socket = gameInstance:GetOrCreateWebSocketClient()
++
++		if socket:IsConnected() then
++			socket:Close()
++		end
++
++		self._socket = socket:Connect( sessionId, socketUrl, stPlayerId )
++
++		if self._socketConnectCompleteHandler ~= nil then
++
++			self._socket.OnConnectCompleteDelegates:Remove( self._socketConnectCompleteHandler )
++			self._socketConnectCompleteHandler = nil
++		end
++
++		if self._socketCloseHandler ~= nil then
++
++			self._socket.OnClosedDelegates:Remove( self._socketCloseHandler )
++			self._socketCloseHandler = nil
++		end
++
++		if self._socketConnectErrorHandler ~= nil then
++
++			self._socket.OnConnectErrorDelegates:Remove( self._socketConnectErrorHandler )
++			self._socketConnectErrorHandler = nil
++		end
++
++		if self._socketReceivePacketHandler ~= nil then
++
++			self._socket.OnReceivePacketDelegates:Remove( self._socketReceivePacketHandler )
++			self._socketReceivePacketHandler = nil
++		end
++
++		if self._socketPingHandler ~= nil then
++
++			self._socket.OnPingDelegates:Remove( self._socketPingHandler )
++			self._socketPingHandler = nil
++		end
++
++		self._socketConnectCompleteHandler = self._socket.OnConnectCompleteDelegates:Add( handler( self, self.onSocketConnectComplete ) )
++		self._socketCloseHandler = self._socket.OnClosedDelegates:Add( handler( self, self.onSocketClosed ) )
++		self._socketConnectErrorHandler = self._socket.OnConnectErrorDelegates:Add( handler( self, self.onSocketConnectError ) )
++		self._socketReceivePacketHandler = self._socket.OnReceivePacketDelegates:Add( handler( self, self.onSocketDataReceived ) )
++		self._socketPingHandler = self._socket.OnPingDelegates:Add( handler( self, self.onSocketPing ) )
++	end
++
++	-----------------------------------------------------
++	-- onSocketConnectComplete
++	-----------------------------------------------------
++	function MyClass:onSocketConnectComplete()
++
++		print( "onSocketConnectComplete()" )
++
++		self:onConnectSuccess()
++	end
++
++	-----------------------------------------------------
++	-- onSocketClosed
++	-----------------------------------------------------
++	function MyClass:onSocketClosed()
++
++		print( "onSocketClosed()" )
++
++		if self:isConnected() then
++
++			self:onConnectError( self.ErrorType.WEB_SOCKET_CONNECT )
++		end
++
++		self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.SOCKET_CLOSE )
++		self._socketPingLastTime = nil
++	end
++
++	-----------------------------------------------------
++	-- onSocketConnectError
++	-----------------------------------------------------
++	function MyClass:onSocketConnectError( error )
++
++		print( "onSocketConnectError()", error )
++
++		self:onConnectError( self.ErrorType.WEB_SOCKET_CONNECT, error )
++	end
++
++------------------------------------------------------- send -------------------------------------------------------
++
++	-----------------------------------------------------
++	-- send
++	-----------------------------------------------------
++	function MyClass:send( packetType, packetData )
++
++		local packet = self:createPacket( packetType, packetData )
++		if not packet then
++			return
++		end
++
++		self:reserveToSend( packet )
++
++		if not self:isConnected() and not self:isAutoReconnectEnabled() then
++
++			self:connect()
++			return
++		end
++
++		self:sendQueuedPacketIfNeed()
++	end
++
++	-----------------------------------------------------
++	-- createPacket
++	-----------------------------------------------------
++	function MyClass:createPacket( packetType, data )
++
++		if not packetType or not packetType.path then
++			printError( "Unexpected packetType!" )
++			dump( packetType )
++			return nil
++		end
++
++		return {
++			path = packetType.path,
++			data = data,
++		}
++	end
++
++	-----------------------------------------------------
++	-- reserveToSend
++	-----------------------------------------------------
++	function MyClass:reserveToSend( packet )
++
++		table.insert( self._sendQueue, packet )
++	end
++
++	-----------------------------------------------------
++	-- sendPacket
++	-----------------------------------------------------
++	function MyClass:sendPacket( packet )
++
++		self:onPacketSendBegin()
++
++		local worldContext = UEDataStore.getWorldContext()
++		local playerController = UEDataStore.getPlayerController()
++		local body = self:msgPacking( packet )
++		local header = StHttpHeader.Create( EStHeaderContentType.Binary )
++		header:AddSessionHttpHeader( playerController, self._lobbyUrl )
++		header:AddHttpHeader( "x-timestamp", tostring( self:UtcNowUnixTimestamp() ) )
++
++		local isSuccess, outBody = StCryptLibrary.Encrypt( body, nil )
++		local packetType = self._pathToPacketTypeMap[ packet.path ]
++		local requestPath = packetType.request_path
++
++		self._proxy = StHttpRequestCallbackProxyForEncrypt.PostRequestWithSession( worldContext, self._lobbyUrl, requestPath, outBody, header )
++		self._proxy.OnSuccess:Add( self:packetHandler( packet.path, self.onSendPacketSuccess ) )
++		self._proxy.OnFailure:Add( self:packetHandler( packet.path, self.onSendPacketFailure ) )
++		self._proxy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- sendQueuedPacketIfNeed
++	-----------------------------------------------------
++	function MyClass:sendQueuedPacketIfNeed()
++
++		if self:isPacketSending() then
++			return
++		end
++
++		if #self._sendQueue == 0 then
++			return
++		end
++
++		local packet = self._sendQueue[ 1 ]
++		self:sendPacket( packet )
++	end
++
++	-----------------------------------------------------
++	-- popPacketFromSendQueue
++	-----------------------------------------------------
++	function MyClass:popPacketFromSendQueue()
++
++		if #self._sendQueue == 0 then
++			return
++		end
++
++		table.remove( self._sendQueue, 1 )
++	end
++
++	-----------------------------------------------------
++	-- onSendPacketSuccess
++	-----------------------------------------------------
++	function MyClass:onSendPacketSuccess( packetPath, responceCode, resultState, resultData )
++
++		print( "onSendPacketSuccess", packetPath, responceCode, resultState, resultData )
++
++		local isSuccess, packet = self:createDecryptReceivePacket( resultData )
++
++		if not isSuccess then
++
++			self:onConnectError( self.ErrorType.CRYPT, 0, resultData )
++
++			return
++		end
++
++		local packetName = self._pathToPacketNameMap[ packetPath ]
++
++		if Define.PacketType.PK_DEBUG_PACKET then
++
++			packetName = "PK_DEBUG_PACKET"
++		end
++
++		if packetName then
++
++			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE , packetName, packet.data, packet.state_code )
++			self:dispatchListenerHandler( self.ListenerType.PACKET, packetName, packet.data, packet.state_code )
++		end
++
++		self:popPacketFromSendQueue()
++		self:onPacketSendEnd()
++		self:sendQueuedPacketIfNeed()
++	end
++
++	-----------------------------------------------------
++	-- onSendFailure
++	-----------------------------------------------------
++	function MyClass:onSendPacketFailure( packetPath, responceCode, resultState, resultData )
++
++		print( "onSendPacketFailure", packetPath, responceCode, resultState, resultData )
++
++		self:onPacketSendEnd()
++		self:close()
++		self:dispatchListenerHandler( self.ListenerType.CONNECTION, self.ConnectionListenerNames.HTTP_RESPONCE_ERROR, self.ErrorType.HTTP_RESPONCE , responceCode )
++	end
++
++	-----------------------------------------------------
++	-- onSocketDataReceived
++	-----------------------------------------------------
++	function MyClass:onSocketDataReceived( packetPath, data )
++		print( "onSocketDataReceived", packetPath, data )
++
 +		-- [FF7FS local preservation] Route multiplayer chat pushes directly to XmppChatManager
 +		if packetPath == "notification/mp/chat" then
 +			local ok, jsonData = pcall( rxiJson.decode, data )
@@ -51,27 +3383,177 @@
 +			return
 +		end
 +
- 		--TODO:Change Define to packetPath
- 		local packetName = self._pathToPacketNameMap[ packetPath ]
- 		if packetName then
-@@ -1412,9 +1445,10 @@
- 	-----------------------------------------------------
- 	function MyClass:packetHandler( path, method )
- 
--		return function( ... )
--			return method( self, path, ... )
--		end
++		--TODO:Change Define to packetPath
++		local packetName = self._pathToPacketNameMap[ packetPath ]
++		if packetName then
++
++			local jsonData = rxiJson.decode( data )
++
++			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE , packetName, jsonData, jsonData["state_code"] )
++			self:dispatchListenerHandler( self.ListenerType.PACKET, packetName, jsonData, jsonData["state_code"] )
++		end
++	end
++
++	-----------------------------------------------------
++	-- onSocketPing
++	-----------------------------------------------------
++	function MyClass:onSocketPing()
++
++		self._socketPingLastTime = self:UtcNowUnixTimestamp( true )
++	end
++
++	-----------------------------------------------------
++	-- packetHandler
++	-----------------------------------------------------
++	function MyClass:packetHandler( path, method )
++
 +		-- [FF7FS local preservation] route through handler() so packet callback errors are reported
 +		return handler( self, function( obj, ... )
 +			return method( obj, path, ... )
 +		end )
- 	end
- 
- 	-----------------------------------------------------
-@@ -1552,28 +1586,64 @@
- 	end
- 
- 	-----------------------------------------------------
++	end
++
++	-----------------------------------------------------
++	-- msgPacking
++	-----------------------------------------------------
++	function MyClass:msgPacking( packet )
++
++		local msgPack = encodeMsgPack( packet )
++		local body = msgPack:GetBinary()
++		local byteBody = { body:byte( 1,#body ) }
++		local luaArray = slua.Array( EPropertyClass.Byte )
++		for i = 1, #byteBody do
++
++			luaArray:Add( byteBody[ i ] )
++		end
++
++		return luaArray
++	end
++
++	-----------------------------------------------------
++	-- msgUnPacking
++	-----------------------------------------------------
++	function MyClass:msgUnPacking( resultData )
++
++		local packet = FW.MsgPackData.Unpack( self:byteToString( resultData ) )
++		return packet
++	end
++
++	-----------------------------------------------------
++	-- authProxyClear
++	-----------------------------------------------------
++	function MyClass:authProxyClear()
++
++		if self._successDelegate then
++
++			self._authProxy.OnSuccess:Remove( self._successDelegate )
++			self._successDelegate = nil
++		end
++
++		if self._failureDelegate then
++
++			self._authProxy.OnFailure:Remove( self._failureDelegate )
++			self._failureDelegate = nil
++		end
++
++		if self._authProxy then
++
++			self._authProxy.OnSuccess:Clear()
++			self._authProxy.OnFailure:Clear()
++			self._authProxy = nil
++		end
++	end
++
++	-----------------------------------------------------
++	-- createRequestPacket
++	-----------------------------------------------------
++	function MyClass:createRequestPacket( packetType, data )
++
++		if type( data ) == "table" and ( packetType == "lobby/entry/register" or packetType == "lobby/matching/select" ) then
++			local mpCfg = self:ff7fsLoadMpClientConfig()
++			if mpCfg ~= nil and tonumber( mpCfg.region_id ) ~= nil then
++				data.matching_region_id = tonumber( mpCfg.region_id )
++			end
++		end
++		local packet = self:createPacket( packetType, data )
++		local body = self:msgPacking( packet )
++		local header = StHttpHeader.Create( EStHeaderContentType.Binary )
++		header:AddHttpHeader( "x-timestamp", tostring( self:UtcNowUnixTimestamp() ) )
++
++		local isSuccess, outBody = StCryptLibrary.EncryptBase64( body, nil )
++		if not isSuccess then
++
++			printError( "Is Failed EncryptBase64" )
++			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE )
++			return false
++		end
++		return true, outBody, header
++	end
++
++	-----------------------------------------------------
++	-- createAuthEncryptRequestPacket
++	-----------------------------------------------------
++	function MyClass:createAuthEncryptRequestPacket( packetType, data )
++
++		local packet = self:createPacket( packetType, data )
++		local playerController = UEDataStore.getPlayerController()
++		local body = self:msgPacking( packet )
++		local header = StHttpHeader.Create( EStHeaderContentType.Binary )
++
++		header:AddSessionHttpHeader( playerController, self._authBaseUrl )
++		header:AddHttpHeader( "x-timestamp", tostring( self:UtcNowUnixTimestamp() ) )
++
++		local isSuccess, outBody = StCryptLibrary.Encrypt( body, nil )
++		if not isSuccess then
++
++			printError( "Is Failed Encrypt" )
++			self:dispatchListenerHandler( self.ListenerType.PACKET_ALL, self.ConnectionListenerNames.PACKET_RECEIVE )
++			return false
++		end
++
++		return true, outBody, header
++	end
++
++	-----------------------------------------------------
++	-- createDecryptReceivePacket
++	-----------------------------------------------------
++	function MyClass:createDecryptReceivePacket( resultData )
++
++		local luaArray = slua.Array( EPropertyClass.Byte )
++		local isSuccess, result = StCryptLibrary.Decrypt( resultData, luaArray )
++		if not isSuccess then
++
++			self:onConnectError( self.ErrorType.CRYPT, 0, resultData )
++			return false
++		end
++
++
++		local packet = self:msgUnPacking( result )
++
++		return true, packet
++	end
++
++	-----------------------------------------------------
++	-- createReceiveAuthPacket
++	-----------------------------------------------------
++	function MyClass:createReceiveAuthPacket( resultData )
++
++		self:authProxyClear()
++		local luaArray = slua.Array( EPropertyClass.Byte )
++		local isSuccess, result = StCryptLibrary.DecryptBase64( self:byteToString( resultData ), luaArray )
++
++		if not isSuccess then
++
++			printError( "Is Failed EncryptBase64" )
++			return false
++		end
++
++		local packet = self:msgUnPacking( result )
++
++		return true, packet
++	end
++
++	-----------------------------------------------------
 +	-- [FF7FS local preservation] Load optional personal multiplayer config (mp_client.json)
 +	-----------------------------------------------------
 +	function MyClass:ff7fsLoadMpClientConfig()
@@ -97,28 +3579,10 @@
 +	end
 +
 +	-----------------------------------------------------
- 	-- getEntryUrl
- 	-----------------------------------------------------
- 	function MyClass:getEntryUrl()
- 
--		if self._redirectURL then
--
--			return self._redirectURL
--		end
--
--		local entryUrl = DebugDataStore.getDebugEntryUrl()
--
--		if entryUrl then
--
--			return entryUrl
--		end
--
--		if Config.CONNECT_SERVER_LIST[Config.CONNECT_SERVER].entryUrl ~= "" then
--
--			return Config.CONNECT_SERVER_LIST[Config.CONNECT_SERVER].entryUrl
--		end
--
--		return StSystemLibrary.GetHttpEndPointBaseURL( UEDataStore.getWorldContext() )
++	-- getEntryUrl
++	-----------------------------------------------------
++	function MyClass:getEntryUrl()
++
 +		-- [FF7FS local preservation] Optional personal multiplayer server override (mp_client.json)
 +		local mpCfg = self:ff7fsLoadMpClientConfig()
 +		if mpCfg ~= nil and type( mpCfg.server_url ) == "string" and mpCfg.server_url ~= "" then
@@ -148,29 +3612,94 @@
 +		end
 +		if ff7fsLog then ff7fsLog( "[QuestNet] entryUrl=http://127.0.0.1:18081 (default)" ) end
 +		return "http://127.0.0.1:18081"
- 	end
- 
- 	-----------------------------------------------------
-@@ -1645,6 +1715,10 @@
- 	-----------------------------------------------------
- 	function MyClass:travelFailed( errorCode, errorString )
- 
++	end
++
++	-----------------------------------------------------
++	-- getInfoUrl
++	-----------------------------------------------------
++	function MyClass:getInfoUrl()
++
++		local url = self:getEntryUrl()
++
++		url = string.gsub( url, "auth", "info" )
++
++		return url
++	end
++
++	-----------------------------------------------------
++	-- byteToString
++	-----------------------------------------------------
++	function MyClass:byteToString( data )
++
++		local byteTable = {}
++		for i = 0, data:Num() - 1 do
++
++			table.insert( byteTable, string.char( data:Get( i ) ) )
++		end
++
++		local str = table.concat( byteTable )
++		return str
++	end
++
++	-----------------------------------------------------
++	-- socketReconnect
++	-----------------------------------------------------
++	function MyClass:socketReconnect()
++
++		self._connectState = self.ConnectState.CONNECTING
++
++		local sessionId = StSystemLibrary.GetSessionId( UEDataStore.getWorldContext(), self._lobbyUrl )
++
++		self:connectWebSocket( sessionId, self._webSocketUrl, UEDataStore.getPlayerId() )
++	end
++
++	-----------------------------------------------------
++	-- resetPathToPacketMap
++	-----------------------------------------------------
++	function MyClass:resetPathToPacketMap()
++
++		self._pathToPacketTypeMap = {}
++		self._pathToPacketNameMap = {}
++		for packetName, packetType in pairs( Define.PacketType ) do
++			self._pathToPacketTypeMap[ packetType.path ] = packetType
++			self._pathToPacketNameMap[ packetType.path ] = packetName
++		end
++	end
++
++	-----------------------------------------------------
++	-- initializeErrorHandle
++	-----------------------------------------------------
++	function MyClass:initializeErrorHandle()
++
++		local worldContext = UEDataStore.getWorldContext()
++
++		local gameInstance = GameplayStatics.GetGameInstance( worldContext )
++		gameInstance.OnTravelFailure:Add( handler( self, self.travelFailed ) )
++		gameInstance.OnNetworkFailure:Add( handler( self, self.networkFailed ) )
++	end
++
++	-----------------------------------------------------
++	-- travelFailed
++	-----------------------------------------------------
++	function MyClass:travelFailed( errorCode, errorString )
++
 +		-- [FF7FS local preservation] Log exact UE4 travel failure locally and to multiplayer server
 +		local msg = "code=" .. tostring( errorCode ) .. " msg=" .. tostring( errorString )
 +		pcall( ff7fsLog, "[NetFail] TRAVEL " .. msg )
 +		pcall( self.sendDiagLog, self, "NetFail.TRAVEL", msg )
- 		SceneManager.getInstance():saveTravelOrNetworkErrorData( self.ErrorType.TRAVEL, errorCode, errorString )
- 	end
- 
-@@ -1653,7 +1727,130 @@
- 	-----------------------------------------------------
- 	function MyClass:networkFailed( errorCode, errorString )
- 
++		SceneManager.getInstance():saveTravelOrNetworkErrorData( self.ErrorType.TRAVEL, errorCode, errorString )
++	end
++
++	-----------------------------------------------------
++	-- networkFailed
++	-----------------------------------------------------
++	function MyClass:networkFailed( errorCode, errorString )
++
 +		-- [FF7FS local preservation] Log exact UE4 network failure locally and to multiplayer server
 +		local msg = "code=" .. tostring( errorCode ) .. " msg=" .. tostring( errorString )
 +		pcall( ff7fsLog, "[NetFail] NETWORK " .. msg )
 +		pcall( self.sendDiagLog, self, "NetFail.NETWORK", msg )
- 		SceneManager.getInstance():saveTravelOrNetworkErrorData( self.ErrorType.NETWORK, errorCode, errorString )
++		SceneManager.getInstance():saveTravelOrNetworkErrorData( self.ErrorType.NETWORK, errorCode, errorString )
 +	end
 +
 +	-----------------------------------------------------
@@ -276,6 +3805,22 @@
 +	function MyClass:notifyMatchHostReady()
 +
 +		local myPid = tonumber( UEDataStore.getPlayerId() ) or 0
++		pcall( function()
++			local mpCfg = self:ff7fsLoadMpClientConfig()
++			local srvUrl = mpCfg and tostring( mpCfg.server_url or "" ) or ""
++			local hostOnly = string.match( srvUrl, "^https?://([^:/]+)" )
++			if hostOnly and hostOnly ~= "127.0.0.1" and hostOnly ~= "localhost" then
++				local okSock, sockMod = pcall( require, "socket" )
++				if okSock and sockMod and sockMod.udp then
++					local u = sockMod.udp()
++					pcall( function() u:setoption( "reuseaddr", true ) end )
++					pcall( function() u:setsockname( "0.0.0.0", 7777 ) end )
++					u:sendto( "FF7H" .. tostring( myPid ), hostOnly, 7777 )
++					u:close()
++					pcall( ff7fsLog, "[MatchHost] sent UDP 7777 punch to " .. hostOnly )
++				end
++			end
++		end )
 +		pcall( ff7fsLog, "[MatchHost] sending host_ready (pid=" .. tostring( myPid ) .. ")" )
 +		self:_postMpJson( "/mp/match/host_ready", {
 +			player_id = myPid,
@@ -290,6 +3835,306 @@
 +				}, "GuestArmed" )
 +			end
 +		end )
- 	end
- 
- 	-----------------------------------------------------
++	end
++
++	-----------------------------------------------------
++	-- UtcNowUnixTimestamp
++	-----------------------------------------------------
++	function MyClass:UtcNowUnixTimestamp( allowSystemTime )
++
++		if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
++
++			if allowSystemTime == true then
++
++				return StSystemLibrary.GetPlatformTimeMilliseconds()
++			else
++
++				local utc = KismetMathLibrary.UtcNow()
++				local timestamp = utc:ToUnixTimestamp();
++
++				local millisecond = nil
++				if timestamp == self._prevTimestamp then
++					millisecond = self._prevMillisecond + 1
++				else
++					millisecond = 0
++				end
++
++				self._prevTimestamp = timestamp
++				self._prevMillisecond = millisecond
++
++				return timestamp * 1000 + millisecond
++			end
++		else
++
++			local utc = KismetMathLibrary.UtcNow()
++			return utc:ToUnixTimestamp() * 1000 + KismetMathLibrary.GetMillisecond( utc )
++		end
++	end
++
++--==============================================================================================
++-- term load sequence
++--==============================================================================================
++
++	-----------------------------------------------------
++	-- termLoad
++	-----------------------------------------------------
++	function MyClass:termLoad( finishCallback )
++
++		local entryUrl = self:getInfoUrl()
++
++		local data = {
++			language = StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ),
++			bridge_region = StSystemLibrary.GetAppRegion()
++		}
++
++		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_INFO_TERM_LOAD, data )
++		if not isSuccess then
++
++			return
++		end
++
++		self._termLoadFinishCallback = finishCallback
++		self._termLoadProcy = StHttpRequestCallbackProxy.PostRequest( UEDataStore.getWorldContext(), entryUrl, Define.PacketType.PK_INFO_TERM_LOAD.request_path, body, header )
++		self._termLoadSuccessDelegate = self._termLoadProcy.OnSuccess:Add( handler( self, self.onTermLoadSuccess ) )
++		self._termLoadFailureDelegate = self._termLoadProcy.OnFailure:Add( handler( self, self.onTermLoadFailure ) )
++
++		LoadingSystem.getInstance():beginPlay()
++
++		self._termLoadProcy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- onEntrySuccess
++	-----------------------------------------------------
++	function MyClass:onTermLoadSuccess( responceCode, resultState, resultData )
++
++		LoadingSystem.getInstance():endPlay()
++
++		local isSuccess, packet = self:createReceiveAuthPacket( resultData )
++
++		if not isSuccess then
++
++			self._termLoadFinishCallback( false )
++			return
++		end
++
++		if packet.state_code ~= 0 then
++
++			self._termLoadFinishCallback( false, stateCode )
++			return
++		end
++
++		local param = {}
++
++		param.termText = packet.data.text
++
++		self._termLoadFinishCallback( true, stateCode, param )
++		self:termLoadClear()
++	end
++
++	-----------------------------------------------------
++	-- onEntryFailure
++	-----------------------------------------------------
++	function MyClass:onTermLoadFailure( responceCode, resultState, resultData )
++
++		if responceCode then
++
++			printError( "onTermLoadFailure: stateCode=%s", tostring( responceCode ) )
++		end
++
++		self._termLoadFinishCallback( false, responceCode )
++		self:termLoadClear()
++		LoadingSystem.getInstance():endPlay()
++	end
++
++	-----------------------------------------------------
++	-- termLoadClear
++	-----------------------------------------------------
++	function MyClass:termLoadClear()
++
++		self._termLoadFinishCallback = nil
++		self._termLoadProcy = nil
++		self._termLoadSuccessDelegate = nil
++		self._termLoadFailureDelegate = nil
++	end
++
++--==============================================================================================
++-- get refund sequence
++--==============================================================================================
++
++	-----------------------------------------------------
++	-- requestGemRefund
++	-----------------------------------------------------
++	function MyClass:requestGemRefund( sessionId, refundParamUrl )
++
++		local worldContext = UEDataStore.getWorldContext()
++		StSystemLibrary.SetSessionCookie( worldContext, sessionId, self._authBaseUrl )
++
++		local data = {
++
++			session_id = sessionId,
++		}
++
++		local isSuccess, body, header = self:createAuthEncryptRequestPacket( Define.PacketType.PK_AUTH_GEM_REFUND, data )
++		if not isSuccess then
++
++			return
++		end
++
++		LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLICK_REFUND_BUTTON, false )
++
++		self._authProxy = StHttpRequestCallbackProxyForEncrypt.PostRequestWithSession( worldContext, self._authBaseUrl, refundParamUrl, body, header )
++		self._successDelegate = self._authProxy.OnSuccess:Add( handler( self, self.onGetRefundInfoSuccess ) )
++		self._failureDelegate = self._authProxy.OnFailure:Add( handler( self, self.onGetRefundInfoFailure ) )
++
++		self._authProxy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- onGetRefundInfoSuccess
++	-----------------------------------------------------
++	function MyClass:onGetRefundInfoSuccess( responceCode, resultState, resultData )
++
++		self:authProxyClear()
++
++		local isSuccess, packet = self:createDecryptReceivePacket( resultData )
++
++		if not isSuccess then
++
++			return
++		end
++
++		if packet.state_code ~= 0 then
++
++			printError( "state Code = %d", packet.state_code )
++			self:onConnectError( self.ErrorType.AUTH_CONNECT, packet.state_code, resultData )
++			return
++		end
++
++		self:close()
++		LoadingSystem.getInstance():endPlay()
++		self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.REFUND, packet.data, packet.state_code )
++	end
++
++	-----------------------------------------------------
++	-- onGetRefundInfoFailure
++	-----------------------------------------------------
++	function MyClass:onGetRefundInfoFailure( responceCode, resultState, resultData )
++
++		if responceCode then
++
++			printError( "onGetRefundInfoFailure()" .. responceCode )
++		end
++
++		LoadingSystem.getInstance():endPlay()
++		self:onConnectError( self.ErrorType.AUTH_CONNECT, responceCode, resultData )
++	end
++
++--==============================================================================================
++-- service end sequence
++--==============================================================================================
++
++	-----------------------------------------------------
++	-- notifyServiceEndEvent
++	-----------------------------------------------------
++	function MyClass:notifyServiceEndEvent()
++
++		self:close()
++		LoadingSystem.getInstance():endPlay()
++		self:dispatchListenerHandler( self.ListenerType.EVENT, self.EventListenerNames.SERVICE_END )
++	end
++
++--==============================================================================================
++-- safetynet sequence
++-- android only
++--==============================================================================================
++
++	-----------------------------------------------------
++	-- safetyNetLoad
++	-----------------------------------------------------
++	function MyClass:safetyNetLoad( nonce )
++
++		self._nonce = nonce
++
++		self._attestResultDelegateHandler = slua.createDelegate( handler( self, self.onAttestResult ) )
++
++		AndroidSafetyNetLibrary.RequestAttestWithNonce( self._attestResultDelegateHandler, nonce )
++	end
++
++	-----------------------------------------------------
++	-- onAttestResult
++	-----------------------------------------------------
++	function MyClass:onAttestResult( resultData )
++
++		local jws = resultData.resultCode
++		local resultCode = resultData.resultCode
++
++		if resultData.isSuccess then
++
++			resultCode = ""
++		else
++
++			jws = ""
++		end
++
++		self:requestSafetyNet( jws, self._nonce, resultData.isSuccess, resultCode )
++	end
++
++	-----------------------------------------------------
++	-- termLoad
++	-----------------------------------------------------
++	function MyClass:requestSafetyNet( jws, nonce, isValid, resultCode )
++		local entryUrl = self:getEntryUrl()
++
++		local data = {
++			message = jws,
++			nonce = nonce,
++			is_valid_version = isValid,
++			error_detail = resultCode,
++		}
++
++		local isSuccess, body, header = self:createRequestPacket( Define.PacketType.PK_AUTH_ATTESTATION_ATTEST, data )
++		if not isSuccess then
++
++			printError( "safetyNet failed" )
++			return
++		end
++
++		self._safetyNetProcy = StHttpRequestCallbackProxy.PostRequest( UEDataStore.getWorldContext(), entryUrl, Define.PacketType.PK_AUTH_ATTESTATION_ATTEST.request_path, body, header )
++		self._safetyNetSuccessDelegate = self._safetyNetProcy.OnSuccess:Add( handler( self, self.onSafetyNetSuccess ) )
++		self._safetyNetFailureDelegate = self._safetyNetProcy.OnFailure:Add( handler( self, self.onSafetyNetFailure ) )
++
++		self._safetyNetProcy:Activate()
++	end
++
++	-----------------------------------------------------
++	-- safetyNetClear
++	-----------------------------------------------------
++	function MyClass:safetyNetClear()
++
++		self._safetyNetProcy = nil
++		self._nonce = nil
++		self._safetyNetSuccessDelegate = nil
++		self._safetyNetFailureDelegate = nil
++	end
++
++	-----------------------------------------------------
++	-- onSafetyNetSuccess
++	-----------------------------------------------------
++	function MyClass:onSafetyNetSuccess( responceCode, resultState, resultData )
++
++		print("onSafetyNetSuccess" .. tostring( responceCode ) )
++
++		self:safetyNetClear()
++	end
++
++	-----------------------------------------------------
++	-- onSafetyNetFailure
++	-----------------------------------------------------
++	function MyClass:onSafetyNetFailure( responceCode, resultState, resultData )
++
++		print("onSafetyNetFailure" .. tostring( responceCode ) )
++		self:safetyNetClear()
++	end
++
++return MyClass

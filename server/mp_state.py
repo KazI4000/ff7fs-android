@@ -12,6 +12,7 @@ dicts/payloads ready to be pushed by `ff7fs_server.py` over HTTP & WebSocket.
 """
 
 from __future__ import annotations
+import os
 
 import hashlib
 import json
@@ -1514,7 +1515,7 @@ def elect_listen_host(participant_ids: list[int], preferred_leader_id: int) -> t
       3. `preferred_leader_id` using `public_host` or detected local IP.
     """
     cfg = mp_db.get_server_config()
-    forced_ip = (cfg.get("listen_host_ip") or "").strip()
+    forced_ip = (os.environ.get("FF7FS_LISTEN_HOST_IP") or os.environ.get("FF7FS_PUBLIC_IP") or cfg.get("listen_host_ip") or "").strip()
     if forced_ip:
         return int(preferred_leader_id), forced_ip
 

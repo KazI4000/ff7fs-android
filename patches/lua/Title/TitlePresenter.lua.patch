@@ -1,9 +1,432 @@
 --- a/Title/TitlePresenter.lua
 +++ b/Title/TitlePresenter.lua
-@@ -9,14 +9,102 @@
- 	-----------------------------------------------------
- 	-- ctor
- 	-----------------------------------------------------
+@@ -1,408 +1,587 @@
+------------------------------------------------------
+---
+---  TitlePresenter
+---
+------------------------------------------------------
+-Global.TitlePresenter = class( "TitlePresenter" )
+-local MyClass = Global.TitlePresenter
+-
+-	-----------------------------------------------------
+-	-- ctor
+-	-----------------------------------------------------
+-	function MyClass:ctor( titleView )
+-
+-		ConnectionManager.getInstance():addPacketAllListener( self )
+-
+-		self._titleView = titleView
+-
+-		--MEMO:2023/09/15 23:59:59
+-		if TimeUtility.getCurrentTime():ToUnixTimestamp() > 1694789999 then
+-
+-			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-			self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-			self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-			self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-			self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-			self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-
+-			self._titleView:setVisible( false, false, "refundButton" )
+-			self._titleView:addListener( "refundButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-		elseif LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, false ) then
+-
+-			if CommonUtility.getAppRegion() == EStAppRegion.STAND_N then
+-
+-				self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-				self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-				self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-				self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-				self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-				self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
+-
+-				self._titleView:setVisible( false, false, "refundButton" )
+-			else
+-
+-				self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
+-				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
+-				self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
+-				self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onAccountConnectButton ) )
+-				self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
+-				self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
+-				self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClientRepairButton ) )
+-
+-				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
+-				self._titleView:setVisible( true, true, "refundButton" )
+-				self._titleView:addListener( "refundButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
+-			end
+-		else
+-
+-			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
+-			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onNewsButton ) )
+-			self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
+-			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onAccountButton ) )
+-			self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
+-			self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
+-			self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClientRepairButton ) )
+-
+-			if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_OPEND_REFUND, false ) == true then
+-
+-				if CommonUtility.getAppRegion() == EStAppRegion.STAND_N then
+-
+-					if StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ) == LangaugeType.KO then
+-						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
+-					else
+-						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onContactButton ) )
+-					end
+-				end
+-			else
+-
+-				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onContactButton ) )
+-			end
+-		end
+-
+-		self._titleView:setText( MasterUtility.getMasterText( "TitleText_ApplicationIdPrefix",  tostring( CommonUtility.getStoreVersion() ) ) , "appVersionText" )
+-		self._titleView:setText( MasterUtility.getMasterText( "TitleText_PlayerIdPrefix", LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 ) ), "playerIdText" )
+-
+-		if not CommonUtility.isShippingBuild() then
+-
+-			self._titleView:setVisible( true, false, "debugPanel" )
+-			self._titleView:addListener( "clearAccountButton", "OnClicked", handler( self, self.onClickedClearAccountButton ) )
+-			self._titleView:addListener( "dlcClearButton", "OnClicked", handler( self, self.onClickedDlcClearButtonButton ) )
+-			self._titleView:setText( tostring(UEDataStore.getDLCHash()), "dlcHashText" )
+-		end
+-
+-		if Config.IS_REVIEW then
+-
+-			self._titleView:setVisible( false, false, "accountSizeBox" )
+-			self._titleView:setVisible( false, false, "contactSizeBox" )
+-		end
+-
+-		SoundManager.getInstance():resetAllBgmSuspension()
+-
+-		self._titleView:playTitleAnimation()
+-		SoundManager.getInstance():sendEvent( 'BGM_TitleScreen_Start' )
+-	end
+-
+-	-----------------------------------------------------
+-	-- dispose
+-	-----------------------------------------------------
+-	function MyClass:dispose()
+-
+-		self._titleView = nil
+-
+-		ConnectionManager.getInstance():removePacketAllListener( self )
+-	end
+-
+-	-----------------------------------------------------
+-	-- executeConnect
+-	-----------------------------------------------------
+-	function MyClass:executeConnect()
+-
+-		if not LoadingSystem.getInstance():isLoading() then
+-
+-			LoadingSystem.getInstance():beginPlay()
+-			ConnectionManager.getInstance():connect()
+-		end
+-	end
+-
+---==============================================================================================
+--- Listeners
+---==============================================================================================
+-
+-	-----------------------------------------------------
+-	-- onClickedClearAccountButton
+-	-----------------------------------------------------
+-	function MyClass:onClickedClearAccountButton()
+-
+-		UEDataStore.clearLocalAccountData()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onClickedDlcClearButtonButton
+-	-----------------------------------------------------
+-	function MyClass:onClickedDlcClearButtonButton()
+-
+-		DownloadManagerLibrary.SaveDlcHash( 1 )
+-		self._titleView:setText( tostring(UEDataStore.getDLCHash()), "dlcHashText" )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onStartButton
+-	-----------------------------------------------------
+-	function MyClass:onStartButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-		 	or LoadingSystem.getInstance():isLoading() then
+-
+-			return
+-		end
+-
+-		if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, false ) then
+-
+-			PopupUtility.showServiceEndNewsPopup()
+-			return
+-		end
+-
+-		SoundManager.getInstance():sendEvent( 'SE_UI_General_Title' )
+-
+-		if not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_LANGAUGE_FIRST_SELECTION, false )
+-			and CommonUtility.getAppRegion() == EStAppRegion.STAND_N
+-			and tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 ) ) == 0 then
+-
+-			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_LANGAUGE_FIRST_SELECTION, true )
+-			PopupUtility.showLanguageSelectPopup( handler( self, self.onClickedLanguageSelectButton ) )
+-		else
+-
+-			self:executeConnect()
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- onNewsButton
+-	-----------------------------------------------------
+-	function MyClass:onNewsButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-			or LoadingSystem.getInstance():isLoading() then
+-
+-			return
+-		end
+-
+-		CommonUtility.openNews()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onLangaugeButton
+-	-----------------------------------------------------
+-	function MyClass:onLangaugeButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-		 	or LoadingSystem.getInstance():isLoading()then
+-
+-			return
+-		end
+-
+-		if TimeUtility.getCurrentTime():ToUnixTimestamp() >= 1694789999 then
+-
+-			PopupUtility.showServiceEndNewsPopup()
+-			return
+-		end
+-
+-		PopupUtility.showLanguageSelectPopup( handler( self, self.onClickedLanguageSelectButton ) )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onAccountButton
+-	-----------------------------------------------------
+-	function MyClass:onAccountButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-		 	or LoadingSystem.getInstance():isLoading()then
+-
+-			return
+-		end
+-
+-		local okCallback = function ()
+-
+-			PopupUtility.showMessagePopup( MasterUtility.getMasterText( "AccountLinkText_DeleteAccountPopupTitle" )
+-									, MasterUtility.getMasterText( "AccountLinkText_DeleteAccountPopupBody" )
+-									, Popup.FRAME_SIZE_TYPE_SMALL
+-									, Popup.BUTTON_TYPE_OK )
+-		end
+-		local otherCallback = function ()
+-
+-			PopupUtility.showAccountLinkPopup( MasterUtility.getMasterText( "AccountLinkText_LoadAccountLinkPopupBody" ), handler( self, self.onClickedLoadAccountData ), nil )
+-		end
+-
+-		local param = {}
+-		param.titleText					= MasterUtility.getMasterText( "AccountLinkText_AccountLinkPopupTitle" )
+-		param.messageText				= MasterUtility.getMasterText( "AccountLinkText_SelectHandlingAccountPopupBody" )
+-
+-		param.popupLayoutType			= Popup.FRAME_SIZE_TYPE_SMALL
+-		param.buttonType				= Popup.BUTTON_TYPE_OK_CANCEL_OTHER
+-
+-		param.okClickedHandler			= handler(self, okCallback )
+-		param.otherClickedHandler		= handler(self, otherCallback )
+-
+-		param.okButtonText				= MasterUtility.getMasterText( "AccountLinkText_SelectHandlingAccountPopupOkButton" )
+-		param.otherButtonText			= MasterUtility.getMasterText( "AccountLinkText_SelectHandlingAccountPopupOtherButton" )
+-
+-		PopupUtility.showMessagePopupByParam( param )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onAccountConnectButton
+-	-----------------------------------------------------
+-	function MyClass:onAccountConnectButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-		 	or LoadingSystem.getInstance():isLoading()then
+-
+-			return
+-		end
+-
+-		PopupUtility.showAccountLinkPopup( MasterUtility.getMasterText( "AccountLinkText_LoadAccountLinkPopupBody" ), handler( self, self.onClickedLoadAccountData ), nil )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onClickedLoadAccountData
+-	-----------------------------------------------------
+-	function MyClass:onClickedLoadAccountData()
+-
+-		LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_ACCOUNT_LINK, true )
+-		LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_ACCOUNT_LINK_CONFIRMATION, true )
+-
+-		self:executeConnect()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onTermsButton
+-	-----------------------------------------------------
+-	function MyClass:onTermsButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-			or LoadingSystem.getInstance():isLoading() then
+-
+-			return
+-		end
+-
+-		PopupUtility.showTermPopup()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onPrivacyPolicyButton
+-	-----------------------------------------------------
+-	function MyClass:onPrivacyPolicyButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-		 	or LoadingSystem.getInstance():isLoading()then
+-
+-			return
+-		end
+-
+-		PopupUtility.showPrivacyPolicyPopup()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onClientRepairButton
+-	-----------------------------------------------------
+-	function MyClass:onClientRepairButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-		 	or LoadingSystem.getInstance():isLoading() then
+-
+-			return
+-		end
+-
+-		local okFunc = function()
+-
+-			CommonUtility.removeAllPaks()
+-
+-			local rebootFunc = function()
+-
+-				if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
+-
+-					CommonUtility.restartGame()
+-				else
+-
+-					CommonUtility.quitGame()
+-				end
+-			end
+-
+-			local param = {}
+-
+-			param.titleText					= MasterUtility.getMasterText( "TitleText_ClientRepair" )
+-			param.messageText				= MasterUtility.getMasterText( "TitleText_ClientRepairReboot" )
+-			param.popupLayoutType			= Popup.FRAME_SIZE_TYPE_SMALL
+-			param.buttonType				= Popup.BUTTON_TYPE_OK
+-			param.isCloseButton				= false
+-			param.onPopupCloseHandler		= handler( self, rebootFunc )
+-
+-
+-			PopupUtility.showMessagePopupByParam( param )
+-		end
+-
+-		PopupUtility.showMessagePopup( MasterUtility.getMasterText( "TitleText_ClientRepair" )
+-										, MasterUtility.getMasterText( "TitleText_ClientRepairMessage" )
+-										, Popup.FRAME_SIZE_TYPE_SMALL
+-										, Popup.BUTTON_TYPE_OK_CANCEL
+-										, okFunc
+-										)
+-
+-	end
+-
+-	-----------------------------------------------------
+-	-- onContactButton
+-	-----------------------------------------------------
+-	function MyClass:onContactButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-		 	or LoadingSystem.getInstance():isLoading() then
+-
+-			return
+-		end
+-
+-		CommonUtility.openContact()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onClickedLanguageSelectButton
+-	-----------------------------------------------------
+-	function MyClass:onClickedLanguageSelectButton( languageId )
+-
+-		local currentLanguageId = StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() )
+-		if languageId == currentLanguageId then
+-
+-			return
+-		end
+-
+-		CommonUtility.openLevel( Define.LevelName.TITLE, nil, "?ChangeLanguage=" .. tostring( languageId ), true )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onClickedRefundButton
+-	-----------------------------------------------------
+-	function MyClass:onClickedRefundButton()
+-
+-		if WindowManager.getInstance():isRunnning()
+-		 	or LoadingSystem.getInstance():isLoading()then
+-
+-			return
+-		end
+-
+-		LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLICK_REFUND_BUTTON, true )
+-		self:executeConnect()
+-	end
+-
+-	-----------------------------------------------------
+-	-- onClickedServiceEnd
+-	-----------------------------------------------------
+-	function MyClass:onClickedServiceEnd()
+-
+-		PopupUtility.showServiceEndNewsPopup()
+-	end
+-
+-return MyClass
++-----------------------------------------------------
++--
++--  TitlePresenter
++--
++-----------------------------------------------------
++Global.TitlePresenter = class( "TitlePresenter" )
++local MyClass = Global.TitlePresenter
++
++	-----------------------------------------------------
++	-- ctor
++	-----------------------------------------------------
++
++	MyClass.FF7FS_CLOUD_URL = "http://145.241.240.124:18080"
++	MyClass.FF7FS_REGIONS = {
++		{ id = 1, code = "EU", label = "Europe (UK)" },
++		{ id = 2, code = "NA", label = "North America" },
++		{ id = 3, code = "ASIA", label = "Asia" },
++	}
 +
 +	function MyClass:ff7fsReadTrimmed( path )
 +		local f = io.open( path, "r" )
@@ -13,20 +436,51 @@
 +		return raw and string.gsub( raw, "^%s*(.-)%s*$", "%1" ) or nil
 +	end
 +
-+	function MyClass:ff7fsGetMpModeLabel()
++	function MyClass:ff7fsReadMpConfig()
 +		local raw = self:ff7fsReadTrimmed( "/sdcard/FF7FS/mp_client.json" )
 +		if raw and raw ~= "" then
 +			local ok, cfg = pcall( rxiJson.decode, raw )
-+			if ok and type( cfg ) == "table" and type( cfg.server_url ) == "string" and cfg.server_url ~= "" then
-+				return "JOIN (" .. cfg.server_url .. ")"
++			if ok and type( cfg ) == "table" then return cfg end
++		end
++		return nil
++	end
++
++	function MyClass:ff7fsGetSelectedRegion()
++		local cfg = self:ff7fsReadMpConfig()
++		local rid = cfg and tonumber( cfg.region_id ) or nil
++		if not rid then
++			local saved = tonumber( self:ff7fsReadTrimmed( "/sdcard/FF7FS/mp_region_id.txt" ) or "" )
++			rid = saved or 1
++		end
++		for _, r in ipairs( MyClass.FF7FS_REGIONS ) do
++			if r.id == rid then return r end
++		end
++		return MyClass.FF7FS_REGIONS[ 1 ]
++	end
++
++	function MyClass:ff7fsSaveRegion( reg )
++		os.execute( "mkdir -p /sdcard/FF7FS" )
++		local rf = io.open( "/sdcard/FF7FS/mp_region_id.txt", "w" )
++		if rf then rf:write( tostring( reg.id ) .. "\n" ); rf:close() end
++		local cfg = self:ff7fsReadMpConfig()
++		if cfg and type( cfg.server_url ) == "string" and cfg.server_url ~= "" then
++			cfg.region = reg.code
++			cfg.region_id = reg.id
++			local wf = io.open( "/sdcard/FF7FS/mp_client.json", "w" )
++			if wf then wf:write( rxiJson.encode( cfg ) .. "\n" ); wf:close() end
++		end
++	end
++
++	function MyClass:ff7fsGetMpModeLabel()
++		local cfg = self:ff7fsReadMpConfig()
++		local reg = self:ff7fsGetSelectedRegion()
++		if cfg and type( cfg.server_url ) == "string" and cfg.server_url ~= "" then
++			if cfg.server_url == MyClass.FF7FS_CLOUD_URL then
++				return "ONLINE [" .. reg.code .. "]"
 +			end
++			return "CUSTOM [" .. reg.code .. "] (" .. cfg.server_url .. ")"
 +		end
-+		local hostFlag = self:ff7fsReadTrimmed( "/sdcard/FF7FS/mp_host.flag" )
-+		if hostFlag and hostFlag ~= "" then
-+			local ips = self:ff7fsReadTrimmed( "/sdcard/FF7FS/device_ips.txt" ) or "http://<your-ip>:18080"
-+			return "HOST (" .. ips .. ")"
-+		end
-+		return "SOLO (127.0.0.1:18080)"
++		return "OFFLINE (127.0.0.1:18080)"
 +	end
 +
 +	function MyClass:ff7fsRefreshTitleMpStatus()
@@ -37,28 +491,44 @@
 +
 +	function MyClass:ff7fsOpenMultiplayerPopup()
 +		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
-+		local ips = self:ff7fsReadTrimmed( "/sdcard/FF7FS/device_ips.txt" ) or "http://<your-ip>:18080"
-+		local savedJoin = self:ff7fsReadTrimmed( "/sdcard/FF7FS/join_url.txt" ) or "(none)"
++		local reg = self:ff7fsGetSelectedRegion()
 +		local param = {}
 +		param.titleText = "MULTIPLAYER MODE"
-+		param.messageText = "Current: " .. self:ff7fsGetMpModeLabel()
-+			.. "\\n\\nYOUR HOST IP: " .. ips
-+			.. "\\nSAVED JOIN IP: " .. savedJoin
-+			.. "\\n\\nHOST: Share your IP on Wi-Fi or Tailscale.\\nJOIN: Type/paste a Host IP.\\nSOLO: Offline local play."
++		param.messageText = "Status: " .. self:ff7fsGetMpModeLabel()
++			.. "\nRegion: " .. reg.code .. " - " .. reg.label
++			.. "\nCloud Relay: " .. MyClass.FF7FS_CLOUD_URL
++			.. "\n\nONLINE: Global matchmaking + UDP 7777 relay (no port-forward)."
++			.. "\nOFFLINE: Local solo / bot play on this device."
 +		param.popupLayoutType = Popup.FRAME_SIZE_TYPE_MEDIUM
 +		param.buttonType = Popup.BUTTON_TYPE_OK_CANCEL_OTHER
-+		param.okButtonText = "HOST"
-+		param.otherButtonText = "JOIN"
-+		param.cancelButtonText = "SOLO"
++		param.okButtonText = "ONLINE"
++		param.otherButtonText = "REGION: " .. reg.code
++		param.cancelButtonText = "OFFLINE"
 +		param.okClickedHandler = handler( self, function()
-+			os.remove( "/sdcard/FF7FS/mp_client.json" )
-+			local f = io.open( "/sdcard/FF7FS/mp_host.flag", "w" )
-+			if f then f:write( "1\\n" ); f:close() end
++			os.execute( "mkdir -p /sdcard/FF7FS" )
++			os.remove( "/sdcard/FF7FS/mp_host.flag" )
++			local curReg = self:ff7fsGetSelectedRegion()
++			local payload = rxiJson.encode( {
++				server_url = MyClass.FF7FS_CLOUD_URL,
++				region = curReg.code,
++				region_id = curReg.id,
++			} )
++			local f = io.open( "/sdcard/FF7FS/mp_client.json", "w" )
++			if f then f:write( payload .. "\n" ); f:close() end
 +			self:ff7fsRefreshTitleMpStatus()
 +		end )
 +		param.otherClickedHandler = handler( self, function()
-+			local f = io.open( "/sdcard/FF7FS/open_join_dialog.trigger", "w" )
-+			if f then f:write( "1\\n" ); f:close() end
++			local curReg = self:ff7fsGetSelectedRegion()
++			if curReg.id < 3 then
++				self:ff7fsSaveRegion( MyClass.FF7FS_REGIONS[ curReg.id + 1 ] )
++				self:ff7fsRefreshTitleMpStatus()
++				self:ff7fsOpenMultiplayerPopup()
++			else
++				self:ff7fsSaveRegion( MyClass.FF7FS_REGIONS[ 1 ] )
++				self:ff7fsRefreshTitleMpStatus()
++				local f = io.open( "/sdcard/FF7FS/open_join_dialog.trigger", "w" )
++				if f then f:write( "1\n" ); f:close() end
++			end
 +		end )
 +		param.cancelClickedHandler = handler( self, function()
 +			os.remove( "/sdcard/FF7FS/mp_client.json" )
@@ -67,7 +537,6 @@
 +		end )
 +		PopupUtility.showMessagePopupByParam( param )
 +	end
-+
 +
 +	function MyClass:ff7fsOpenUpdatePopup()
 +		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
@@ -88,52 +557,101 @@
 +		PopupUtility.showMessagePopupByParam( param )
 +	end
 +
- 	function MyClass:ctor( titleView )
- 
++	function MyClass:ctor( titleView )
++
 +		-- [FF7FS local preservation] Ensure Title/Menus always stay in 2D Cinema mode (no 6DoF)
 +		if ff7fsSetVrBattleMode then ff7fsSetVrBattleMode( false ) end
 +
- 		ConnectionManager.getInstance():addPacketAllListener( self )
- 
- 		self._titleView = titleView
- 
- 		--MEMO:2023/09/15 23:59:59
--		if TimeUtility.getCurrentTime():ToUnixTimestamp() > 1694789999 then
++		ConnectionManager.getInstance():addPacketAllListener( self )
++
++		self._titleView = titleView
++
++		--MEMO:2023/09/15 23:59:59
 +		-- [FF7FS local preservation] the service-end date gate is disabled (local server keeps it running)
 +		if false then
- 
- 			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
- 			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
-@@ -48,10 +136,10 @@
- 				self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
- 				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
- 				self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
--				self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onAccountConnectButton ) )
++
++			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++			self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++			self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++			self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++			self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++			self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++
++			self._titleView:setVisible( false, false, "refundButton" )
++			self._titleView:addListener( "refundButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++		elseif LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, false ) then
++
++			if CommonUtility.getAppRegion() == EStAppRegion.STAND_N then
++
++				self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++				self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++				self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++				self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++				self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++				self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
++
++				self._titleView:setVisible( false, false, "refundButton" )
++			else
++
++				self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
++				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
++				self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
 +				self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.ff7fsOpenMultiplayerPopup ) )
- 				self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
- 				self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
--				self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClientRepairButton ) )
++				self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
++				self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
 +				self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.ff7fsOpenUpdatePopup ) )
- 
- 				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
- 				self._titleView:setVisible( true, true, "refundButton" )
-@@ -62,10 +150,10 @@
- 			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
- 			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onNewsButton ) )
- 			self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
--			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onAccountButton ) )
++
++				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
++				self._titleView:setVisible( true, true, "refundButton" )
++				self._titleView:addListener( "refundButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
++			end
++		else
++
++			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
++			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onNewsButton ) )
++			self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
 +			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.ff7fsOpenMultiplayerPopup ) )
- 			self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
- 			self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
--			self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClientRepairButton ) )
++			self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
++			self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
 +			self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.ff7fsOpenUpdatePopup ) )
- 
- 			if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_OPEND_REFUND, false ) == true then
- 
-@@ -100,6 +188,43 @@
- 			self._titleView:setVisible( false, false, "contactSizeBox" )
- 		end
- 
++
++			if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_OPEND_REFUND, false ) == true then
++
++				if CommonUtility.getAppRegion() == EStAppRegion.STAND_N then
++
++					if StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ) == LangaugeType.KO then
++						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
++					else
++						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onContactButton ) )
++					end
++				end
++			else
++
++				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onContactButton ) )
++			end
++		end
++
++		self._titleView:setText( MasterUtility.getMasterText( "TitleText_ApplicationIdPrefix",  tostring( CommonUtility.getStoreVersion() ) ) , "appVersionText" )
++		self._titleView:setText( MasterUtility.getMasterText( "TitleText_PlayerIdPrefix", LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 ) ), "playerIdText" )
++
++		if not CommonUtility.isShippingBuild() then
++
++			self._titleView:setVisible( true, false, "debugPanel" )
++			self._titleView:addListener( "clearAccountButton", "OnClicked", handler( self, self.onClickedClearAccountButton ) )
++			self._titleView:addListener( "dlcClearButton", "OnClicked", handler( self, self.onClickedDlcClearButtonButton ) )
++			self._titleView:setText( tostring(UEDataStore.getDLCHash()), "dlcHashText" )
++		end
++
++		if Config.IS_REVIEW then
++
++			self._titleView:setVisible( false, false, "accountSizeBox" )
++			self._titleView:setVisible( false, false, "contactSizeBox" )
++		end
++
 +		-- [FF7FS local preservation] Terms/Privacy links and the side menu (Notices, Language, Account,
 +		-- Repair Data, Inquiries) only lead to the defunct online services. Each button shares an
 +		-- ExCanvasPanel with its caption text, so that panel is collapsed (button + caption).
@@ -171,16 +689,310 @@
 +		end
 +		self:ff7fsRefreshTitleMpStatus()
 +
- 		SoundManager.getInstance():resetAllBgmSuspension()
- 
- 		self._titleView:playTitleAnimation()
-@@ -205,7 +330,8 @@
- 			return
- 		end
- 
--		if TimeUtility.getCurrentTime():ToUnixTimestamp() >= 1694789999 then
++		SoundManager.getInstance():resetAllBgmSuspension()
++
++		self._titleView:playTitleAnimation()
++		SoundManager.getInstance():sendEvent( 'BGM_TitleScreen_Start' )
++	end
++
++	-----------------------------------------------------
++	-- dispose
++	-----------------------------------------------------
++	function MyClass:dispose()
++
++		self._titleView = nil
++
++		ConnectionManager.getInstance():removePacketAllListener( self )
++	end
++
++	-----------------------------------------------------
++	-- executeConnect
++	-----------------------------------------------------
++	function MyClass:executeConnect()
++
++		if not LoadingSystem.getInstance():isLoading() then
++
++			LoadingSystem.getInstance():beginPlay()
++			ConnectionManager.getInstance():connect()
++		end
++	end
++
++--==============================================================================================
++-- Listeners
++--==============================================================================================
++
++	-----------------------------------------------------
++	-- onClickedClearAccountButton
++	-----------------------------------------------------
++	function MyClass:onClickedClearAccountButton()
++
++		UEDataStore.clearLocalAccountData()
++	end
++
++	-----------------------------------------------------
++	-- onClickedDlcClearButtonButton
++	-----------------------------------------------------
++	function MyClass:onClickedDlcClearButtonButton()
++
++		DownloadManagerLibrary.SaveDlcHash( 1 )
++		self._titleView:setText( tostring(UEDataStore.getDLCHash()), "dlcHashText" )
++	end
++
++	-----------------------------------------------------
++	-- onStartButton
++	-----------------------------------------------------
++	function MyClass:onStartButton()
++
++		if WindowManager.getInstance():isRunnning()
++		 	or LoadingSystem.getInstance():isLoading() then
++
++			return
++		end
++
++		if LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLOSED_SERVICE, false ) then
++
++			PopupUtility.showServiceEndNewsPopup()
++			return
++		end
++
++		SoundManager.getInstance():sendEvent( 'SE_UI_General_Title' )
++
++		if not LocalStorage.getBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_LANGAUGE_FIRST_SELECTION, false )
++			and CommonUtility.getAppRegion() == EStAppRegion.STAND_N
++			and tonumber( LocalStorage.getStringForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.ST_PLAYER_ID, 0 ) ) == 0 then
++
++			LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_LANGAUGE_FIRST_SELECTION, true )
++			PopupUtility.showLanguageSelectPopup( handler( self, self.onClickedLanguageSelectButton ) )
++		else
++
++			self:executeConnect()
++		end
++	end
++
++	-----------------------------------------------------
++	-- onNewsButton
++	-----------------------------------------------------
++	function MyClass:onNewsButton()
++
++		if WindowManager.getInstance():isRunnning()
++			or LoadingSystem.getInstance():isLoading() then
++
++			return
++		end
++
++		CommonUtility.openNews()
++	end
++
++	-----------------------------------------------------
++	-- onLangaugeButton
++	-----------------------------------------------------
++	function MyClass:onLangaugeButton()
++
++		if WindowManager.getInstance():isRunnning()
++		 	or LoadingSystem.getInstance():isLoading()then
++
++			return
++		end
++
 +		-- [FF7FS local preservation] service-end date gate disabled
 +		if false then
- 
- 			PopupUtility.showServiceEndNewsPopup()
- 			return
++
++			PopupUtility.showServiceEndNewsPopup()
++			return
++		end
++
++		PopupUtility.showLanguageSelectPopup( handler( self, self.onClickedLanguageSelectButton ) )
++	end
++
++	-----------------------------------------------------
++	-- onAccountButton
++	-----------------------------------------------------
++	function MyClass:onAccountButton()
++
++		if WindowManager.getInstance():isRunnning()
++		 	or LoadingSystem.getInstance():isLoading()then
++
++			return
++		end
++
++		local okCallback = function ()
++
++			PopupUtility.showMessagePopup( MasterUtility.getMasterText( "AccountLinkText_DeleteAccountPopupTitle" )
++									, MasterUtility.getMasterText( "AccountLinkText_DeleteAccountPopupBody" )
++									, Popup.FRAME_SIZE_TYPE_SMALL
++									, Popup.BUTTON_TYPE_OK )
++		end
++		local otherCallback = function ()
++
++			PopupUtility.showAccountLinkPopup( MasterUtility.getMasterText( "AccountLinkText_LoadAccountLinkPopupBody" ), handler( self, self.onClickedLoadAccountData ), nil )
++		end
++
++		local param = {}
++		param.titleText					= MasterUtility.getMasterText( "AccountLinkText_AccountLinkPopupTitle" )
++		param.messageText				= MasterUtility.getMasterText( "AccountLinkText_SelectHandlingAccountPopupBody" )
++
++		param.popupLayoutType			= Popup.FRAME_SIZE_TYPE_SMALL
++		param.buttonType				= Popup.BUTTON_TYPE_OK_CANCEL_OTHER
++
++		param.okClickedHandler			= handler(self, okCallback )
++		param.otherClickedHandler		= handler(self, otherCallback )
++
++		param.okButtonText				= MasterUtility.getMasterText( "AccountLinkText_SelectHandlingAccountPopupOkButton" )
++		param.otherButtonText			= MasterUtility.getMasterText( "AccountLinkText_SelectHandlingAccountPopupOtherButton" )
++
++		PopupUtility.showMessagePopupByParam( param )
++	end
++
++	-----------------------------------------------------
++	-- onAccountConnectButton
++	-----------------------------------------------------
++	function MyClass:onAccountConnectButton()
++
++		if WindowManager.getInstance():isRunnning()
++		 	or LoadingSystem.getInstance():isLoading()then
++
++			return
++		end
++
++		PopupUtility.showAccountLinkPopup( MasterUtility.getMasterText( "AccountLinkText_LoadAccountLinkPopupBody" ), handler( self, self.onClickedLoadAccountData ), nil )
++	end
++
++	-----------------------------------------------------
++	-- onClickedLoadAccountData
++	-----------------------------------------------------
++	function MyClass:onClickedLoadAccountData()
++
++		LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_ACCOUNT_LINK, true )
++		LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_FIRST_ACCOUNT_LINK_CONFIRMATION, true )
++
++		self:executeConnect()
++	end
++
++	-----------------------------------------------------
++	-- onTermsButton
++	-----------------------------------------------------
++	function MyClass:onTermsButton()
++
++		if WindowManager.getInstance():isRunnning()
++			or LoadingSystem.getInstance():isLoading() then
++
++			return
++		end
++
++		PopupUtility.showTermPopup()
++	end
++
++	-----------------------------------------------------
++	-- onPrivacyPolicyButton
++	-----------------------------------------------------
++	function MyClass:onPrivacyPolicyButton()
++
++		if WindowManager.getInstance():isRunnning()
++		 	or LoadingSystem.getInstance():isLoading()then
++
++			return
++		end
++
++		PopupUtility.showPrivacyPolicyPopup()
++	end
++
++	-----------------------------------------------------
++	-- onClientRepairButton
++	-----------------------------------------------------
++	function MyClass:onClientRepairButton()
++
++		if WindowManager.getInstance():isRunnning()
++		 	or LoadingSystem.getInstance():isLoading() then
++
++			return
++		end
++
++		local okFunc = function()
++
++			CommonUtility.removeAllPaks()
++
++			local rebootFunc = function()
++
++				if GameplayStatics.GetPlatformName() == Define.Platform.SWITCH then
++
++					CommonUtility.restartGame()
++				else
++
++					CommonUtility.quitGame()
++				end
++			end
++
++			local param = {}
++
++			param.titleText					= MasterUtility.getMasterText( "TitleText_ClientRepair" )
++			param.messageText				= MasterUtility.getMasterText( "TitleText_ClientRepairReboot" )
++			param.popupLayoutType			= Popup.FRAME_SIZE_TYPE_SMALL
++			param.buttonType				= Popup.BUTTON_TYPE_OK
++			param.isCloseButton				= false
++			param.onPopupCloseHandler		= handler( self, rebootFunc )
++
++
++			PopupUtility.showMessagePopupByParam( param )
++		end
++
++		PopupUtility.showMessagePopup( MasterUtility.getMasterText( "TitleText_ClientRepair" )
++										, MasterUtility.getMasterText( "TitleText_ClientRepairMessage" )
++										, Popup.FRAME_SIZE_TYPE_SMALL
++										, Popup.BUTTON_TYPE_OK_CANCEL
++										, okFunc
++										)
++
++	end
++
++	-----------------------------------------------------
++	-- onContactButton
++	-----------------------------------------------------
++	function MyClass:onContactButton()
++
++		if WindowManager.getInstance():isRunnning()
++		 	or LoadingSystem.getInstance():isLoading() then
++
++			return
++		end
++
++		CommonUtility.openContact()
++	end
++
++	-----------------------------------------------------
++	-- onClickedLanguageSelectButton
++	-----------------------------------------------------
++	function MyClass:onClickedLanguageSelectButton( languageId )
++
++		local currentLanguageId = StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() )
++		if languageId == currentLanguageId then
++
++			return
++		end
++
++		CommonUtility.openLevel( Define.LevelName.TITLE, nil, "?ChangeLanguage=" .. tostring( languageId ), true )
++	end
++
++	-----------------------------------------------------
++	-- onClickedRefundButton
++	-----------------------------------------------------
++	function MyClass:onClickedRefundButton()
++
++		if WindowManager.getInstance():isRunnning()
++		 	or LoadingSystem.getInstance():isLoading()then
++
++			return
++		end
++
++		LocalStorage.setBooleanForKey( Define.LocalStorageTableName.MAIN, Define.LocalStorageKey.IS_CLICK_REFUND_BUTTON, true )
++		self:executeConnect()
++	end
++
++	-----------------------------------------------------
++	-- onClickedServiceEnd
++	-----------------------------------------------------
++	function MyClass:onClickedServiceEnd()
++
++		PopupUtility.showServiceEndNewsPopup()
++	end
++
++return MyClass
