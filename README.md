@@ -1,6 +1,6 @@
 # FF7: The First Soldier — Offline Preservation for Android
 
-Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) for **flatscreen Android devices** (`arm64-v8a`), adapted from [p3maker/ff7fs-vr](https://github.com).
+Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) for **flatscreen Android devices** (`arm64-v8a`), adapted from [p3maker/ff7fs-vr](https://github.com/p3maker/ff7fs-vr).
 
 ## Legal & Game Files Notice
 - **Not affiliated with or endorsed by Square Enix or Ateam.**
@@ -11,7 +11,14 @@ Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) fo
 1. Download **`ff7fs-android-setup.apk`** from the **Releases** page and install it on your Android device (`Android 10+`, `arm64-v8a`).
 2. Copy your own v1.0.28 backup (`ff7fs-1.0.28-dlc.zip` containing `ff7fs-1.0.28.xapk` and `PersistentDownloadDir/`, or a 64-bit `.npbk` backup) into the `FF7FS/` folder on your device storage.
 3. Open **FF7FS Android Setup**, grant storage and app-install permissions, and tap **Build and install the game**.
-4. Once finished, launch **FF7: The First Soldier** from your app drawer—the embedded local Python server runs on `127.0.0.1` inside the app process with no PC required.
+4. Once finished, launch **FF7: The First Soldier** from your app drawer—the embedded local Python server runs inside the app process with no PC required.
+
+## In-Game Title Screen Controls (v1.1.0+)
+- **MULTIPLAYER:** Tap **MULTIPLAYER** on the Title screen (or check the active mode shown next to the version label) to switch between:
+  - **SOLO:** Offline local play on `127.0.0.1:18080`.
+  - **HOST:** Displays your device's detected Wi-Fi LAN and Tailscale IPv4 URLs (`http:<your-ip>:18080`) so other phones can connect directly with zero PC required.
+  - **JOIN:** Opens a native Android input dialog (supporting keyboard & clipboard paste) to enter a host phone's IP or URL.
+- **UPDATE:** Tap **UPDATE** on the Title screen and choose **UPDATE NOW** to download and hot-reload the latest server and mod updates directly from `KazI4000/ff7fs-android` (`main`) inside the game app.
 
 ## What Changed for Flatscreen Android
 - Disabled OpenXR/VR rendering, VR HUD hiding, and VR camera overrides (`patches/apk/patch_android.py`, `patches/lua/`).
