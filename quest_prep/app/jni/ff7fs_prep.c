@@ -22,7 +22,7 @@
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
 
 static JavaVM *g_vm;
-static jclass g_bridge;   // io.github.p3maker.ff7fsvr.PrepBridge
+static jclass g_bridge;   // io.github.kazi4000.ff7fsandroid.PrepBridge
 static jmethodID g_call;  // static String call(String, String)
 static int g_python_ready;
 
@@ -128,7 +128,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     g_vm = vm;
     JNIEnv *env;
     if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
-    jclass cls = (*env)->FindClass(env, "io/github/p3maker/ff7fsvr/PrepBridge");
+    jclass cls = (*env)->FindClass(env, "io/github/kazi4000/ff7fsandroid/PrepBridge");
     if (!cls) return JNI_ERR;
     g_bridge = (jclass)(*env)->NewGlobalRef(env, cls);
     g_call = (*env)->GetStaticMethodID(env, cls, "call", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
@@ -154,7 +154,7 @@ static int init_python(const char *home) {
     return rc;
 }
 
-JNIEXPORT jint JNICALL Java_io_github_p3maker_ff7fsvr_PrepBridge_nativeRun(JNIEnv *env, jclass cls, jstring jhome,
+JNIEXPORT jint JNICALL Java_io_github_kazi4000_ff7fsandroid_PrepBridge_nativeRun(JNIEnv *env, jclass cls, jstring jhome,
                                                                           jobjectArray jargv) {
     (void)cls;
     if (!g_python_ready) {

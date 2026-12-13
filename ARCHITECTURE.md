@@ -100,7 +100,7 @@ External tools that fail on non-ASCII Windows paths run inside `%TEMP%`.
 
 ## 4. Building on the headset (`quest_prep/`, FF7FS VR Setup)
 
-The prep app `io.github.p3maker.ff7fsvr` runs the build of section 3 on the Quest, from the user's zip in
+The prep app `io.github.kazi4000.ff7fsandroid` runs the build of section 3 on the Quest, from the user's zip in
 `/sdcard/FF7FS/`. `quest_prep/build_prep_app.py` builds it on the PC without Gradle (`aapt2`, `javac`, `d8`).
 It carries no game file: CPython for Android and the build scripts of this repository (`assets/prep/`),
 and the OpenXR, host and CPython libraries built on the PC (`lib/arm64-v8a/`). Only what does not run on

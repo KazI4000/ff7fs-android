@@ -1,4 +1,4 @@
-package io.github.p3maker.ff7fsvr;
+package io.github.kazi4000.ff7fsandroid;
 
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
@@ -29,7 +29,7 @@ import java.util.function.Consumer;
 /** Signs the game's APK splits with apksig and installs them with a PackageInstaller session. */
 public final class GameInstaller {
     public static final String GAME = "com.square_enix.android_googleplay.ff7fsww";
-    static final String ACTION_STATUS = "io.github.p3maker.ff7fsvr.INSTALL_STATUS";
+    static final String ACTION_STATUS = "io.github.kazi4000.ff7fsandroid.INSTALL_STATUS";
 
     private GameInstaller() {}
 

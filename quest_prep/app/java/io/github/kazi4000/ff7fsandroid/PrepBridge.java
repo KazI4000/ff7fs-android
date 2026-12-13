@@ -1,4 +1,4 @@
-package io.github.p3maker.ff7fsvr;
+package io.github.kazi4000.ff7fsandroid;
 
 import android.content.Context;
 

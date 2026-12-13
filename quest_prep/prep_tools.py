@@ -80,7 +80,7 @@ def build_dextool() -> str:
 def run_dextool(*args: str) -> None:
     """Run DexTool on the PC (the Quest app calls the same class in-process)."""
     java = toolchain.jdk_bin() / "java.exe"
-    subprocess.run([str(java), "-Xmx2g", "-cp", build_dextool(), "io.github.p3maker.ff7fsvr.DexTool", *args],
+    subprocess.run([str(java), "-Xmx2g", "-cp", build_dextool(), "io.github.kazi4000.ff7fsandroid.DexTool", *args],
                    check=True)
 
 

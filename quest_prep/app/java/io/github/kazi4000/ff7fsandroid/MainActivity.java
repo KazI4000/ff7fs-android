@@ -1,4 +1,4 @@
-package io.github.p3maker.ff7fsvr;
+package io.github.kazi4000.ff7fsandroid;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -55,7 +55,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipFile;
 
-import io.github.p3maker.ff7fsvr.Style.State;
+import io.github.kazi4000.ff7fsandroid.Style.State;
 
 /**
  * FF7FS Android Setup: builds the game for this device from the user's own files and installs it.

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- FF7FS prep app: builds and installs the game on the headset from the user's own files. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.p3maker.ff7fsvr"
+    package="io.github.kazi4000.ff7fsandroid"
     android:versionCode="3"
     android:versionName="1.1.0">
 

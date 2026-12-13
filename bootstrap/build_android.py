@@ -136,7 +136,7 @@ def signing_config(jdk_bin: Path) -> tuple[Path, str, str]:
                 [str(jdk_bin / "keytool"), "-genkeypair", "-keystore", str(tmp_ks),
                  "-alias", "ff7fs-quest", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
                  "-storepass", "android", "-keypass", "android",
-                 "-dname", "CN=FF7FS Quest Local Preservation, O=Community, C=US"],
+                 "-dname", "CN=FF7FS Android Local Preservation, O=Community, C=US"],
                 check=True, stdout=subprocess.DEVNULL,
             )
             shutil.copy2(tmp_ks, ks)

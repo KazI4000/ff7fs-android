@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Quest prep app (io.github.p3maker.ff7fsvr) on the PC, without Gradle.
+"""Build the Quest prep app (io.github.kazi4000.ff7fsandroid) on the PC, without Gradle.
 
   1. aapt2 link: quest_prep/app/AndroidManifest.xml against android.jar (platform 34)
   2. javac + d8: quest_prep/java/ (DexTool) and quest_prep/app/java/ with apksig and smali
@@ -12,7 +12,7 @@
   4. assets/prep/python_base.tar (CPython's standard library + the game's server: the app's own
      Python and the base of the game's python.tar) and assets/prep/repo.tar (the build scripts
      of this repository that run on the headset: quest_prep/prep_pipeline.py and what it uses)
-  5. aligned (apk_zip.py) and signed with the app's own key, build/keystore/ff7fsvr-app.p12
+  5. aligned (apk_zip.py) and signed with the app's own key, build/keystore/ff7fsandroid-app.p12
 
 Nothing of the game is in the app: it builds the game from the user's zip on the headset.
 
@@ -23,7 +23,7 @@ Optional branding, kept outside the repository (environment or local_paths.json)
 The app key is the app's identity on SideQuest: SideQuest and Android only accept updates signed
 with it. It is generated once, never committed; back it up (keys.txt records where it is).
 
-    python quest_prep/build_prep_app.py     ->  build/prep/ff7fsvr.apk
+    python quest_prep/build_prep_app.py     ->  build/prep/ff7fs-android-setup.apk
 """
 from __future__ import annotations
 
@@ -55,8 +55,8 @@ REPO_FILES = ("settings.ini",)
 REPO_SKIP_SUFFIXES = (".c", ".h", ".java", ".xml", ".pyc", ".md")
 JAVA_DIRS = (ROOT / "quest_prep" / "java", APP_DIR / "java")
 OUT = ROOT / "build" / "prep" / "ff7fs-android-setup.apk"
-APP_KEYSTORE = ROOT / "build" / "keystore" / "ff7fsvr-app.p12"
-APP_KEY_ALIAS = "ff7fsvr"
+APP_KEYSTORE = ROOT / "build" / "keystore" / "ff7fsandroid-app.p12"
+APP_KEY_ALIAS = "ff7fsandroid"
 MIN_SDK, TARGET_SDK = 29, 32
 
 
@@ -87,7 +87,7 @@ def app_keystore(jdk: Path) -> tuple[Path, str]:
             subprocess.run([str(jdk / "keytool"), "-genkeypair", "-keystore", str(ks), "-storetype", "PKCS12",
                             "-alias", APP_KEY_ALIAS, "-keyalg", "RSA", "-keysize", "4096", "-validity", "15000",
                             "-storepass", "android", "-keypass", "android",
-                            "-dname", "CN=p3maker FF7FS VR Setup, O=p3maker, C=US"],
+                            "-dname", "CN=KazI4000 FF7FS Android Setup, O=KazI4000, C=US"],
                            check=True, stdout=subprocess.DEVNULL)
             shutil.copy2(ks, APP_KEYSTORE)
         print(f"[build_prep_app] Generated the app signing key {APP_KEYSTORE.relative_to(ROOT)}: BACK IT UP", flush=True)

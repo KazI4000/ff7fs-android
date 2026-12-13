@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the game for the Meta Quest on the headset, from the user's zip or NoxPlayer backup (SPEC-VR phase 4).
 
-Runs inside the prep app (io.github.p3maker.ff7fsvr), in its embedded CPython (PrepBridge.java,
+Runs inside the prep app (io.github.kazi4000.ff7fsandroid), in its embedded CPython (PrepBridge.java,
 quest_prep/app/jni/ff7fs_prep.c). It is bootstrap/build_quest.py with the Quest replacements:
 
   stages 1-3  catalog, Lua pak, auxiliary paks: build_quest.run_build(skip_apks=True); the
