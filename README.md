@@ -14,6 +14,8 @@ Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) fo
 4. Once finished, launch **FF7: The First Soldier** from your app drawer—the embedded local Python server runs inside the app process with no PC required.
 
 ## In-Game Title Screen Controls (v1.1.0+)
+
+> **⚠️ Multiplayer Alpha Warning:** Phone-to-phone multiplayer (**HOST**, **JOIN**, and relay connections) is currently in **early alpha**. You will very likely run into bugs, connection drops, and desyncs while netcode is being stabilized. Please report reproducible issues on the [Issues](https://github.com/KazI4000/ff7fs-android/issues) tab!
 - **MULTIPLAYER:** Tap **MULTIPLAYER** on the Title screen (or check the active mode shown next to the version label) to switch between:
   - **SOLO:** Offline local play on `127.0.0.1:18080`.
   - **HOST:** Displays your device's detected Wi-Fi LAN and Tailscale IPv4 URLs (`http:<your-ip>:18080`) so other phones can connect directly with zero PC required.
