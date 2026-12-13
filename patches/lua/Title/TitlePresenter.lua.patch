@@ -49,21 +49,21 @@
 -			else
 -
 -				self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
--				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
+-				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.ff7fsOpenHostPopup ) )
 -				self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
 -				self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onAccountConnectButton ) )
 -				self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
 -				self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
 -				self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.onClientRepairButton ) )
 -
--				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
+-				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.ff7fsOpenJoinDialog ) )
 -				self._titleView:setVisible( true, true, "refundButton" )
 -				self._titleView:addListener( "refundButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
 -			end
 -		else
 -
 -			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
--			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onNewsButton ) )
+-			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.ff7fsOpenHostPopup ) )
 -			self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
 -			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.onAccountButton ) )
 -			self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
@@ -75,14 +75,14 @@
 -				if CommonUtility.getAppRegion() == EStAppRegion.STAND_N then
 -
 -					if StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ) == LangaugeType.KO then
--						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
+-						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.ff7fsOpenJoinDialog ) )
 -					else
--						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onContactButton ) )
+-						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.ff7fsOpenJoinDialog ) )
 -					end
 -				end
 -			else
 -
--				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onContactButton ) )
+-				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.ff7fsOpenJoinDialog ) )
 -			end
 -		end
 -
@@ -489,6 +489,53 @@
 +		self._titleView:setText( tostring( ver ) .. "  |  MP: " .. self:ff7fsGetMpModeLabel(), "appVersionText" )
 +	end
 +
++	function MyClass:ff7fsOpenHostPopup()
++		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
++		os.execute( "mkdir -p /sdcard/FF7FS" )
++		os.execute( "mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs" )
++		os.remove( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json" )
++		os.remove( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/server_url_override.txt" )
++		local hf = io.open( "/sdcard/FF7FS/host_lan.trigger", "w" )
++		if hf then hf:write( "1\n" ); hf:close() end
++		local hostBtn = self._titleView:getUIRef( "newsButton" )
++		local hostPanel = hostBtn and hostBtn:GetParent()
++		if hostPanel then
++			hostPanel:SetVisibility( ESlateVisibility.SelfHitTestInvisible )
++			for i = 0, hostPanel:GetChildrenCount() - 1 do
++				local child = hostPanel:GetChildAt( i )
++				if child and child.SetText then child:SetText( "HOST" ) end
++			end
++		end
++		local joinBtn = self._titleView:getUIRef( "contactButton" )
++		local joinPanel = joinBtn and joinBtn:GetParent()
++		if joinPanel then
++			joinPanel:SetVisibility( ESlateVisibility.SelfHitTestInvisible )
++			for i = 0, joinPanel:GetChildrenCount() - 1 do
++				local child = joinPanel:GetChildAt( i )
++				if child and child.SetText then child:SetText( "JOIN" ) end
++			end
++		end
++		self:ff7fsRefreshTitleMpStatus()
++		local lanIp = self:ff7fsReadTrimmed( "/sdcard/FF7FS/device_ips.txt" ) or "http://<your-ip>:18080"
++		local param = {}
++		param.titleText = "HOST LAN / P2P SERVER"
++		param.messageText = "Local server active on ports 18080 (HTTP) & 7777 (UDP)."
++			.. "\n\nShare this URL with joining players (if you were previously in ONLINE/JOIN mode, restart the app once so the local server boots):\n" .. lanIp
++			.. "\n\nTap START on the title screen to enter your lobby."
++		param.popupLayoutType = Popup.FRAME_SIZE_TYPE_MEDIUM
++		param.buttonType = Popup.BUTTON_TYPE_OK
++		param.okButtonText = "OK"
++		PopupUtility.showMessagePopupByParam( param )
++	end
++
++	function MyClass:ff7fsOpenJoinDialog()
++		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
++		os.execute( "mkdir -p /sdcard/FF7FS" )
++		local f = io.open( "/sdcard/FF7FS/open_join_dialog.trigger", "w" )
++		if f then f:write( "1\n" ); f:close() end
++		self:ff7fsRefreshTitleMpStatus()
++	end
++
 +	function MyClass:ff7fsOpenMultiplayerPopup()
 +		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
 +		local reg = self:ff7fsGetSelectedRegion()
@@ -598,21 +645,21 @@
 +			else
 +
 +				self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
-+				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
++				self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.ff7fsOpenHostPopup ) )
 +				self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
 +				self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.ff7fsOpenMultiplayerPopup ) )
 +				self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
 +				self._titleView:addListener( "privacyPolicyButton", "OnClicked", handler( self, self.onPrivacyPolicyButton ) )
 +				self._titleView:addListener( "clientRepairButton", "OnClicked", handler( self, self.ff7fsOpenUpdatePopup ) )
 +
-+				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
++				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.ff7fsOpenJoinDialog ) )
 +				self._titleView:setVisible( true, true, "refundButton" )
 +				self._titleView:addListener( "refundButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
 +			end
 +		else
 +
 +			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
-+			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onNewsButton ) )
++			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.ff7fsOpenHostPopup ) )
 +			self._titleView:addListener( "langaugeButton", "OnClicked", handler( self, self.onLangaugeButton ) )
 +			self._titleView:addListener( "accountButton", "OnClicked", handler( self, self.ff7fsOpenMultiplayerPopup ) )
 +			self._titleView:addListener( "termsButton", "OnClicked", handler( self, self.onTermsButton ) )
@@ -624,14 +671,14 @@
 +				if CommonUtility.getAppRegion() == EStAppRegion.STAND_N then
 +
 +					if StSystemLibrary.GetLangaugeId( UEDataStore.getWorldContext() ) == LangaugeType.KO then
-+						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onClickedRefundButton ) )
++						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.ff7fsOpenJoinDialog ) )
 +					else
-+						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onContactButton ) )
++						self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.ff7fsOpenJoinDialog ) )
 +					end
 +				end
 +			else
 +
-+				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.onContactButton ) )
++				self._titleView:addListener( "contactButton", "OnClicked", handler( self, self.ff7fsOpenJoinDialog ) )
 +			end
 +		end
 +
@@ -655,8 +702,7 @@
 +		-- [FF7FS local preservation] Terms/Privacy links and the side menu (Notices, Language, Account,
 +		-- Repair Data, Inquiries) only lead to the defunct online services. Each button shares an
 +		-- ExCanvasPanel with its caption text, so that panel is collapsed (button + caption).
-+		for _, uiRef in ipairs( { "termsButton", "privacyPolicyButton", "newsButton", "langaugeButton",
-+			"contactButton" } ) do
++		for _, uiRef in ipairs( { "termsButton", "privacyPolicyButton", "langaugeButton" } ) do
 +
 +			local button = self._titleView:getUIRef( uiRef )
 +			local panel = button and button:GetParent()
