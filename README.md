@@ -22,6 +22,30 @@ Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) fo
   - **JOIN:** Opens a native Android input dialog (supporting keyboard & clipboard paste) to enter a host phone's IP or URL.
 - **UPDATE:** Tap **UPDATE** on the Title screen and choose **UPDATE NOW** to download and hot-reload the latest server and mod updates directly from `KazI4000/ff7fs-android` (`main`) inside the game app.
 
+## How to Use Multiplayer (Alpha)
+
+You can play together across Android devices on the **same Wi-Fi network (LAN)**, over **Tailscale**, or via the **public Oracle Cloud relay**:
+
+### Option A: Phone-to-Phone (LAN or Tailscale)
+1. **On the Host device:**
+   - Launch **FF7: The First Soldier** (v1.2.4+ recommended).
+   - On the Title screen, tap **MULTIPLAYER** and select **HOST**.
+   - Note the `http://<your-ip>:18080` URL displayed on screen (your Wi-Fi LAN IP or Tailscale IP).
+   - Enter the Lobby and wait in the matchmaking queue (or start a match).
+2. **On each Joining device:**
+   - Make sure you are on the **same Wi-Fi network** (or connected to the same **Tailscale** tailnet).
+   - On the Title screen, tap **MULTIPLAYER** and select **JOIN**.
+   - Enter the host's IP or URL (e.g. `192.168.1.50` or `http://192.168.1.50:18080`) in the popup dialog and tap **Connect**.
+   - Tap the screen to enter the Lobby—you will connect to the host's session and queue into the same match.
+
+### Option B: Public Relay (Internet Matchmaking)
+1. On the Title screen, tap **MULTIPLAYER** -> **JOIN** and enter the public relay address (`http://145.241.240.124:18080`), or select **Join** inside **FF7FS Android Setup** before launching.
+2. Enter the Lobby, pick a matching region queue (**EU**, **NA**, or **ASIA**), and ready up with other online players.
+
+> **Troubleshooting Tips:**
+> - If **HOST** shows `http://<your-ip>:18080` or **JOIN** fails to open the dialog, update to **v1.2.4+** in **FF7FS Android Setup** and tap **Build and install the game** once to refresh the native binaries.
+> - To return to single-player offline mode at any time, tap **MULTIPLAYER** -> **SOLO** on the Title screen.
+
 ## What Changed for Flatscreen Android
 - Disabled OpenXR/VR rendering, VR HUD hiding, and VR camera overrides (`patches/apk/patch_android.py`, `patches/lua/`).
 - Enabled standard third-person flatscreen camera, touch HUD, and Bluetooth/USB gamepad support (`settings.ini` defaults to `graphics_preset = high`).
