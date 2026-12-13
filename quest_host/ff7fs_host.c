@@ -50,6 +50,7 @@
 static char g_files[PATH_MAX];
 static AAssetManager *g_assets;
 static jobject g_assets_ref;  // keeps the Java AssetManager (and so g_assets) alive
+static jclass g_game_activity_cls;  // cached on UI thread so detached threads can invoke static methods
 static int g_started;
 
 // ---------------------------------------------------------------------------- files
@@ -430,6 +431,7 @@ static void handle_udp_punch(void) {
     }
     close(fd);
 }
+static void write_server_url(const char *url);
 static void *ui_trigger_thread(void *arg) {
     (void)arg;
     for (;;) {
@@ -438,19 +440,31 @@ static void *ui_trigger_thread(void *arg) {
         if (access("/sdcard/FF7FS/open_join_dialog.trigger", F_OK) == 0) {
             unlink("/sdcard/FF7FS/open_join_dialog.trigger");
             write_device_ips();
-            if (g_jvm) {
+            if (g_jvm && g_game_activity_cls) {
                 JNIEnv *env = NULL; int att = 0;
                 if ((*g_jvm)->GetEnv(g_jvm, (void **)&env, JNI_VERSION_1_6) == JNI_EDETACHED && (*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) == 0) att = 1;
                 if (env) {
-                    jclass ga = (*env)->FindClass(env, "com/epicgames/ue4/GameActivity");
-                    if (ga) {
-                        jmethodID mid = (*env)->GetStaticMethodID(env, ga, "ff7fsShowJoinDialog", "()V");
-                        if (mid) (*env)->CallStaticVoidMethod(env, ga, mid);
-                        (*env)->DeleteLocalRef(env, ga);
-                    }
+                    jmethodID mid = (*env)->GetStaticMethodID(env, g_game_activity_cls, "ff7fsShowJoinDialog", "()V");
+                    if (mid) (*env)->CallStaticVoidMethod(env, g_game_activity_cls, mid);
                     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
                 }
                 if (att) (*g_jvm)->DetachCurrentThread(g_jvm);
+            }
+        }
+        if (access("/sdcard/FF7FS/mp_ui_dirty.flag", F_OK) == 0) {
+            unlink("/sdcard/FF7FS/mp_ui_dirty.flag");
+            char jurl[512] = "";
+            if (read_text("/sdcard/FF7FS/join_url.txt", jurl, sizeof jurl) == 0 && strncmp(jurl, "http", 4) == 0) {
+                char *nl = strpbrk(jurl, "\r\n");
+                if (nl) *nl = '\0';
+                char ov_path[PATH_MAX], ov_dir[PATH_MAX], ov_text[520];
+                snprintf(ov_dir, sizeof ov_dir, "%s/ff7fs", g_files);
+                mkdir(ov_dir, 0755);
+                snprintf(ov_path, sizeof ov_path, "%s/ff7fs/server_url_override.txt", g_files);
+                snprintf(ov_text, sizeof ov_text, "%s\n", jurl);
+                write_file(ov_path, ov_text, strlen(ov_text));
+                write_server_url(jurl);
+                LOGI("in-game join URL applied: %s", jurl);
             }
         }
     }
@@ -526,7 +540,9 @@ static int get_paths(JNIEnv *env, jobject activity) {
 }
 
 JNIEXPORT void JNICALL Java_com_epicgames_ue4_GameActivity_ff7fsHostOnCreate(JNIEnv *env, jclass cls, jobject activity) {
-    (void)cls;
+    if (!g_game_activity_cls && cls) {
+        g_game_activity_cls = (jclass)(*env)->NewGlobalRef(env, cls);
+    }
     if (g_started) return;  // onCreate can run again in the same process; the server keeps running
     g_started = 1;
     if (get_paths(env, activity) != 0) {
