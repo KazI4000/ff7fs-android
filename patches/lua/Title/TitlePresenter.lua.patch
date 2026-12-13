@@ -43,7 +43,7 @@
 +	end
 +
 +	function MyClass:ff7fsSaveRegion( reg )
-+		os.execute( "mkdir -p /sdcard/FF7FS" )
++		os.execute( "mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs" )
 +		local rf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_region_id.txt", "w" )
 +		if rf then rf:write( tostring( reg.id ) .. "\n" ); rf:close() end
 +		local cfg = self:ff7fsReadMpConfig()
@@ -75,11 +75,11 @@
 +
 +	function MyClass:ff7fsOpenHostPopup()
 +		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
-+		os.execute( "mkdir -p /sdcard/FF7FS" )
++		os.execute( "mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs" )
 +		os.execute( "mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs" )
 +		os.remove( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json" )
 +		os.remove( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/server_url_override.txt" )
-+		local hf = io.open( "/sdcard/FF7FS/host_lan.trigger", "w" )
++		local hf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/host_lan.trigger", "w" )
 +		if hf then hf:write( "1\n" ); hf:close() end
 +		local hostBtn = self._titleView:getUIRef( "newsButton" )
 +		local hostPanel = hostBtn and hostBtn:GetParent()
@@ -100,7 +100,7 @@
 +			end
 +		end
 +		self:ff7fsRefreshTitleMpStatus()
-+		local lanIp = self:ff7fsReadTrimmed( "/sdcard/FF7FS/device_ips.txt" ) or "http://<your-ip>:18080"
++		local lanIp = self:ff7fsReadTrimmed( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/device_ips.txt" ) or "http://<your-ip>:18080"
 +		local param = {}
 +		param.titleText = "HOST LAN / P2P SERVER"
 +		param.messageText = "Local server active on ports 18080 (HTTP) & 7777 (UDP)."
@@ -114,8 +114,8 @@
 +
 +	function MyClass:ff7fsOpenJoinDialog()
 +		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
-+		os.execute( "mkdir -p /sdcard/FF7FS" )
-+		local f = io.open( "/sdcard/FF7FS/open_join_dialog.trigger", "w" )
++		os.execute( "mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs" )
++		local f = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/open_join_dialog.trigger", "w" )
 +		if f then f:write( "1\n" ); f:close() end
 +		self:ff7fsRefreshTitleMpStatus()
 +	end
@@ -136,7 +136,7 @@
 +		param.otherButtonText = "REGION: " .. reg.code
 +		param.cancelButtonText = "OFFLINE"
 +		param.okClickedHandler = handler( self, function()
-+			os.execute( "mkdir -p /sdcard/FF7FS" )
++			os.execute( "mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs" )
 +			os.execute("mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs")
 +			local curReg = self:ff7fsGetSelectedRegion()
 +			local payload = rxiJson.encode( {
@@ -157,7 +157,7 @@
 +			else
 +				self:ff7fsSaveRegion( MyClass.FF7FS_REGIONS[ 1 ] )
 +				self:ff7fsRefreshTitleMpStatus()
-+				local f = io.open( "/sdcard/FF7FS/open_join_dialog.trigger", "w" )
++				local f = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/open_join_dialog.trigger", "w" )
 +				if f then f:write( "1\n" ); f:close() end
 +			end
 +		end )
@@ -171,7 +171,7 @@
 +
 +	function MyClass:ff7fsOpenUpdatePopup()
 +		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
-+		local status = self:ff7fsReadTrimmed( "/sdcard/FF7FS/update_status.txt" ) or "Ready (pulls live server & mod updates from KazI4000/ff7fs-android main)."
++		local status = self:ff7fsReadTrimmed( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_status.txt" ) or "Ready (pulls live server & mod updates from KazI4000/ff7fs-android main)."
 +		local param = {}
 +		param.titleText = "GITHUB LIVE UPDATE (MAIN)"
 +		param.messageText = "Last status: " .. status .. "\\n\\nTap UPDATE NOW to download & hot-reload the latest code from main."
@@ -180,9 +180,9 @@
 +		param.okButtonText = "UPDATE NOW"
 +		param.cancelButtonText = "CLOSE"
 +		param.okClickedHandler = handler( self, function()
-+			local sf = io.open( "/sdcard/FF7FS/update_status.txt", "w" )
++			local sf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_status.txt", "w" )
 +			if sf then sf:write( "Downloading from GitHub main...\\n" ); sf:close() end
-+			local tf = io.open( "/sdcard/FF7FS/update_main.trigger", "w" )
++			local tf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_main.trigger", "w" )
 +			if tf then tf:write( "1\\n" ); tf:close() end
 +		end )
 +		PopupUtility.showMessagePopupByParam( param )

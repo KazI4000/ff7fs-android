@@ -2,8 +2,8 @@
 <!-- FF7FS prep app: builds and installs the game on the headset from the user's own files. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.kazi4000.ff7fsandroid"
-    android:versionCode="7"
-    android:versionName="1.2.3">
+    android:versionCode="8"
+    android:versionName="1.2.4">
 
     <!-- Read /sdcard/FF7FS/ff7fs-1.0.28-dlc.zip; write the DLC paks for the game. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />

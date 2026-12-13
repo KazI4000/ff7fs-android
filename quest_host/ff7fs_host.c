@@ -403,8 +403,8 @@ static void write_device_ips(void) {
     }
     freeifaddrs(ifaddr);
     if (pos == 0) snprintf(out, sizeof out, "http://<your-ip>:" SERVER_PORT);
-    mkdirs("/sdcard/FF7FS");
-    write_file("/sdcard/FF7FS/device_ips.txt", out, strlen(out));
+    mkdirs("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs");
+    write_file("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/device_ips.txt", out, strlen(out));
 }
 static void handle_udp_punch(void) {
     char trigger[PATH_MAX], line[256] = "";
@@ -434,11 +434,12 @@ static void handle_udp_punch(void) {
 static void write_server_url(const char *url);
 static void *ui_trigger_thread(void *arg) {
     (void)arg;
+    write_device_ips();
     for (;;) {
         usleep(150000);
         handle_udp_punch();
-        if (access("/sdcard/FF7FS/open_join_dialog.trigger", F_OK) == 0) {
-            unlink("/sdcard/FF7FS/open_join_dialog.trigger");
+        if (access("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/open_join_dialog.trigger", F_OK) == 0) {
+            unlink("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/open_join_dialog.trigger");
             write_device_ips();
             if (g_jvm && g_game_activity_cls) {
                 JNIEnv *env = NULL; int att = 0;
@@ -451,10 +452,10 @@ static void *ui_trigger_thread(void *arg) {
                 if (att) (*g_jvm)->DetachCurrentThread(g_jvm);
             }
         }
-        if (access("/sdcard/FF7FS/mp_ui_dirty.flag", F_OK) == 0) {
-            unlink("/sdcard/FF7FS/mp_ui_dirty.flag");
+        if (access("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/mp_ui_dirty.flag", F_OK) == 0) {
+            unlink("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/mp_ui_dirty.flag");
             char jurl[512] = "";
-            if (read_text("/sdcard/FF7FS/join_url.txt", jurl, sizeof jurl) == 0 && strncmp(jurl, "http", 4) == 0) {
+            if (read_text("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/join_url.txt", jurl, sizeof jurl) == 0 && strncmp(jurl, "http", 4) == 0) {
                 char *nl = strpbrk(jurl, "\r\n");
                 if (nl) *nl = '\0';
                 char ov_path[PATH_MAX], ov_dir[PATH_MAX], ov_text[520];
