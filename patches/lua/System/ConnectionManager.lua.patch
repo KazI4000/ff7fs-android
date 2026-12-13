@@ -3558,9 +3558,9 @@
 +	-----------------------------------------------------
 +	function MyClass:ff7fsLoadMpClientConfig()
 +		local paths = {
-+			"/sdcard/FF7FS/mp_client.json",
-+			"/sdcard/Android/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json",
 +			"/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json",
++			"/sdcard/Android/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json",
++			"/sdcard/FF7FS/mp_client.json",
 +		}
 +		for _, p in ipairs( paths ) do
 +			local f = io.open( p, "r" )
@@ -3810,14 +3810,11 @@
 +			local srvUrl = mpCfg and tostring( mpCfg.server_url or "" ) or ""
 +			local hostOnly = string.match( srvUrl, "^https?://([^:/]+)" )
 +			if hostOnly and hostOnly ~= "127.0.0.1" and hostOnly ~= "localhost" then
-+				local okSock, sockMod = pcall( require, "socket" )
-+				if okSock and sockMod and sockMod.udp then
-+					local u = sockMod.udp()
-+					pcall( function() u:setoption( "reuseaddr", true ) end )
-+					pcall( function() u:setsockname( "0.0.0.0", 7777 ) end )
-+					u:sendto( "FF7H" .. tostring( myPid ), hostOnly, 7777 )
-+					u:close()
-+					pcall( ff7fsLog, "[MatchHost] sent UDP 7777 punch to " .. hostOnly )
++				local pf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs_udp_punch.txt", "w" )
++				if pf then
++					pf:write( hostOnly .. " " .. tostring( myPid ) .. "\n" )
++					pf:close()
++					pcall( ff7fsLog, "[MatchHost] queued native UDP 7777 punch to " .. hostOnly )
 +				end
 +			end
 +		end )

@@ -265,7 +265,7 @@ def build_prep_app() -> Path:
         dex_dir = tmp / "dex"
         dex_dir.mkdir()
         class_files = [str(p) for p in classes.rglob("*.class")]
-        subprocess.run([str(jdk / "java"), "-Xmx2g", "-cp", str(bt / "lib" / "d8.jar"), "com.android.tools.r8.D8",
+        subprocess.run([str(jdk / "java"), "-Xmx2g", "-cp", str(ROOT / "runtime/r8-8.7.18.jar") if (ROOT / "runtime/r8-8.7.18.jar").is_file() else str(bt / "lib" / "d8.jar"), "com.android.tools.r8.D8",
                         "--release", "--min-api", str(MIN_SDK), "--lib", str(jar), "--output", str(dex_dir),
                         *class_files, *map(str, local_libs)], check=True)
         dexes = {p.name: p.read_bytes() for p in sorted(dex_dir.glob("classes*.dex"))}

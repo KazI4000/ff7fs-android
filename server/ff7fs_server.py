@@ -371,7 +371,8 @@ async def _launch_battle_group(
 
     if guests and host_ip not in ("127.0.0.1", "localhost", ""):
         h_ip = (mp_state.PEER_INFO.get(int(host_pid)) or {}).get("remote_ip", "")
-        UDP_RELAY_STATE.update({"host_pid": int(host_pid), "host_ip": h_ip, "host_udp_addr": (h_ip, 7777) if h_ip else None, "guest_addrs": set()})
+        prev = UDP_RELAY_STATE.get("host_udp_addr") if UDP_RELAY_STATE.get("host_pid") == int(host_pid) else None
+        UDP_RELAY_STATE.update({"host_pid": int(host_pid), "host_ip": h_ip, "host_udp_addr": prev, "guest_addrs": set()})
     await asyncio.sleep(0.35)
     # 1. Host opens ListenServer map (starts Pre-Battle Virtual Lobby on UDP 7777)
     await push_ws_to_player(host_pid, "notification/matching/succeed", {
@@ -2801,13 +2802,18 @@ async def start_servers(host: str, http_port: int, https_port: int):
             def datagram_received(self, data, addr):
                 hip, hudp, gs = str(UDP_RELAY_STATE.get("host_ip") or ""), UDP_RELAY_STATE.get("host_udp_addr"), UDP_RELAY_STATE["guest_addrs"]
                 if data.startswith(b"FF7H"):
+                    pid_val = int(data[4:].strip() or 0) if data[4:].strip().isdigit() else 0
+                    if pid_val: UDP_RELAY_STATE["host_pid"] = pid_val
                     UDP_RELAY_STATE["host_ip"], UDP_RELAY_STATE["host_udp_addr"] = addr[0], addr
+                    gs.discard(addr)
+                    print(f"         [UDP_RELAY] Host registered pid={pid_val} udp_addr={addr[0]}:{addr[1]}", flush=True)
                     return
-                if (hudp and addr == hudp) or (hip and addr[0] == hip and addr not in gs):
-                    UDP_RELAY_STATE["host_udp_addr"] = addr
+                if hudp and addr == hudp:
                     for g in list(gs): self.t.sendto(data, g)
                 else:
-                    gs.add(addr)
+                    if addr not in gs:
+                        gs.add(addr)
+                        print(f"         [UDP_RELAY] Guest connected udp_addr={addr[0]}:{addr[1]} -> host={hudp}", flush=True)
                     tgt = hudp or ((hip, 7777) if hip else None)
                     if tgt: self.t.sendto(data, tgt)
                 UDP_RELAY_STATE["packets_relayed"] = int(UDP_RELAY_STATE.get("packets_relayed", 0)) + 1

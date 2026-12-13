@@ -437,7 +437,7 @@
 +	end
 +
 +	function MyClass:ff7fsReadMpConfig()
-+		local raw = self:ff7fsReadTrimmed( "/sdcard/FF7FS/mp_client.json" )
++		local raw = self:ff7fsReadTrimmed( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json" )
 +		if raw and raw ~= "" then
 +			local ok, cfg = pcall( rxiJson.decode, raw )
 +			if ok and type( cfg ) == "table" then return cfg end
@@ -449,7 +449,7 @@
 +		local cfg = self:ff7fsReadMpConfig()
 +		local rid = cfg and tonumber( cfg.region_id ) or nil
 +		if not rid then
-+			local saved = tonumber( self:ff7fsReadTrimmed( "/sdcard/FF7FS/mp_region_id.txt" ) or "" )
++			local saved = tonumber( self:ff7fsReadTrimmed( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_region_id.txt" ) or "" )
 +			rid = saved or 1
 +		end
 +		for _, r in ipairs( MyClass.FF7FS_REGIONS ) do
@@ -460,13 +460,13 @@
 +
 +	function MyClass:ff7fsSaveRegion( reg )
 +		os.execute( "mkdir -p /sdcard/FF7FS" )
-+		local rf = io.open( "/sdcard/FF7FS/mp_region_id.txt", "w" )
++		local rf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_region_id.txt", "w" )
 +		if rf then rf:write( tostring( reg.id ) .. "\n" ); rf:close() end
 +		local cfg = self:ff7fsReadMpConfig()
 +		if cfg and type( cfg.server_url ) == "string" and cfg.server_url ~= "" then
 +			cfg.region = reg.code
 +			cfg.region_id = reg.id
-+			local wf = io.open( "/sdcard/FF7FS/mp_client.json", "w" )
++			local wf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json", "w" )
 +			if wf then wf:write( rxiJson.encode( cfg ) .. "\n" ); wf:close() end
 +		end
 +	end
@@ -506,15 +506,15 @@
 +		param.cancelButtonText = "OFFLINE"
 +		param.okClickedHandler = handler( self, function()
 +			os.execute( "mkdir -p /sdcard/FF7FS" )
-+			os.remove( "/sdcard/FF7FS/mp_host.flag" )
++			os.execute("mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs")
 +			local curReg = self:ff7fsGetSelectedRegion()
 +			local payload = rxiJson.encode( {
 +				server_url = MyClass.FF7FS_CLOUD_URL,
 +				region = curReg.code,
 +				region_id = curReg.id,
 +			} )
-+			local f = io.open( "/sdcard/FF7FS/mp_client.json", "w" )
-+			if f then f:write( payload .. "\n" ); f:close() end
++			local f = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json", "w" )
++			if f then f:write( payload .. "\n" ); f:close() end; local ov=io.open("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/server_url_override.txt","w"); if ov then ov:write(MyClass.FF7FS_CLOUD_URL.."\n"); ov:close() end
 +			self:ff7fsRefreshTitleMpStatus()
 +		end )
 +		param.otherClickedHandler = handler( self, function()
@@ -531,8 +531,8 @@
 +			end
 +		end )
 +		param.cancelClickedHandler = handler( self, function()
-+			os.remove( "/sdcard/FF7FS/mp_client.json" )
-+			os.remove( "/sdcard/FF7FS/mp_host.flag" )
++			os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json"); os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/server_url_override.txt")
++			os.execute("mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs")
 +			self:ff7fsRefreshTitleMpStatus()
 +		end )
 +		PopupUtility.showMessagePopupByParam( param )

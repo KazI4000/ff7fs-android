@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -404,10 +405,36 @@ static void write_device_ips(void) {
     mkdirs("/sdcard/FF7FS");
     write_file("/sdcard/FF7FS/device_ips.txt", out, strlen(out));
 }
+static void handle_udp_punch(void) {
+    char trigger[PATH_MAX], line[256] = "";
+    snprintf(trigger, sizeof trigger, "%s/ff7fs_udp_punch.txt", g_files);
+    if (read_text(trigger, line, sizeof line) != 0) return;
+    unlink(trigger);
+    char ip[128] = ""; int pid = 0;
+    if (sscanf(line, "%127s %d", ip, &pid) < 1 || !ip[0]) return;
+    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return;
+    int yes = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+#ifdef SO_REUSEPORT
+    setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &yes, sizeof yes);
+#endif
+    struct sockaddr_in ba = {0}, dst = {0};
+    ba.sin_family = AF_INET; ba.sin_addr.s_addr = htonl(INADDR_ANY); ba.sin_port = htons(7777);
+    bind(fd, (struct sockaddr *)&ba, sizeof ba);
+    dst.sin_family = AF_INET; dst.sin_port = htons(7777);
+    if (inet_pton(AF_INET, ip, &dst.sin_addr) == 1) {
+        char pkt[64]; int plen = snprintf(pkt, sizeof pkt, "FF7H%d", pid);
+        for (int i = 0; i < 3; i++) { sendto(fd, pkt, (size_t)plen, 0, (struct sockaddr *)&dst, sizeof dst); usleep(40000); }
+        LOGI("udp_punch sent %s to %s:7777", pkt, ip);
+    }
+    close(fd);
+}
 static void *ui_trigger_thread(void *arg) {
     (void)arg;
     for (;;) {
-        usleep(200000);
+        usleep(150000);
+        handle_udp_punch();
         if (access("/sdcard/FF7FS/open_join_dialog.trigger", F_OK) == 0) {
             unlink("/sdcard/FF7FS/open_join_dialog.trigger");
             write_device_ips();

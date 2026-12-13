@@ -74,7 +74,9 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     static final String TAG = "FF7FS_PREP";
     static final String EXTRA_RESTARTED = "restarted";
     static final File SDCARD = Environment.getExternalStorageDirectory();
-    static final File FF7FS_DIR = new File(SDCARD, "FF7FS");
+    static final File DOCUMENTS_DIR = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
+    static final File FF7FS_DIR = new File(DOCUMENTS_DIR, "FF7FS");
+    static final File LEGACY_FF7FS_DIR = new File(SDCARD, "FF7FS");
     static final File OBB_DIR = new File(SDCARD, "Android/obb/" + GameInstaller.GAME);
     static final String ZIP_NAME = "ff7fs-1.0.28-dlc.zip";
     static final String[] BACKUP_SUFFIXES = {".npbk", ".vmdk"};
@@ -133,7 +135,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         column.addView(header());
         TextView intro = style.text(this, 14.5f, Style.MUTED, Typeface.DEFAULT);
         intro.setText("Builds the game for this device from your own copy of it (" + ZIP_NAME
-                + ", or a NoxPlayer backup of your install, in the FF7FS folder) and installs it. Nothing is downloaded: everything happens here, offline.");
+                + ", or a NoxPlayer backup of your install, in the Documents/FF7FS folder) and installs it. Nothing is downloaded: everything happens here, offline.");
         column.addView(intro, style.spaced(14));
 
         LinearLayout steps = style.card(this);
@@ -287,7 +289,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
 
     private Style.Step addStep(LinearLayout card, String name, boolean divider) {
         if (divider) card.addView(style.divider(this));
-        Style.Step step = style.new Step(this, name);
+        Style.Step step = new Style.Step(style, this, name);
         card.addView(step.root);
         return step;
     }
@@ -326,7 +328,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
 
         // 1. Permissions
         if (!storage) {
-            permStep.set(State.TODO, "Allow access to all files: the app reads the FF7FS folder and writes the game's data.");
+            permStep.set(State.TODO, "Allow access to all files: the app reads the Documents/FF7FS folder and writes the game's data.");
             permStep.action("Allow", v -> startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                     Uri.parse("package:" + getPackageName()))));
         } else if (!installs) {
@@ -337,6 +339,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             permStep.set(State.ERROR, "The game's data folder is not writable. Close and reopen this app.");
             permStep.action(null, null);
         } else {
+            FF7FS_DIR.mkdirs();
             permStep.set(State.OK, "Files and installs allowed.");
             permStep.action(null, null);
         }
@@ -348,7 +351,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         } else {
             String[] problem = new String[1];
             zip = findZip(problem);
-            if (zip != null) zipStep.set(State.OK, "FF7FS/" + zip.getName() + " · "
+            if (zip != null) zipStep.set(State.OK, (zip.getParentFile() != null && zip.getParentFile().equals(LEGACY_FF7FS_DIR) ? "FF7FS/" : "Documents/FF7FS/") + zip.getName() + " · "
                     + (isBackup(zip.getName()) ? "NoxPlayer backup · " : "") + gb(zip.length()));
             else zipStep.set(State.TODO, problem[0]);
         }
@@ -383,11 +386,11 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         } else if (key == null && keyToImport == null) {
             blocked = true;
             gameStep.set(State.ERROR, "Installed and signed with a key this app does not have. Put that key (.p12) in "
-                    + "FF7FS, or uninstall the game in your device's Settings (this deletes its data on this device).");
+                    + "Documents/FF7FS, or uninstall the game in your device's Settings (this deletes its data on this device).");
         } else if (key != null && !game.signedBy(key)) {
             blocked = true;
             gameStep.set(State.ERROR, "Installed and signed with another key (" + fingerprint(game.signer) + "). Put "
-                    + "that key (.p12) in FF7FS, or uninstall the game in your device's Settings (this deletes its "
+                    + "that key (.p12) in Documents/FF7FS, or uninstall the game in your device's Settings (this deletes its "
                     + "data on this device).");
         } else {
             full = !game.hasObbAssets;
@@ -448,23 +451,39 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     }
 
     /** The game files: FF7FS/ff7fs-1.0.28-dlc.zip, another single .zip, or else a single NoxPlayer backup. */
-    private static File findZip(String[] problem) {
-        File named = new File(FF7FS_DIR, ZIP_NAME);
+    private static File findZipInDir(File dir, String label, String[] problem) {
+        if (!dir.isDirectory()) return null;
+        File named = new File(dir, ZIP_NAME);
         File[] zips = named.isFile() ? new File[] {named}
-                : FF7FS_DIR.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".zip"));
+                : dir.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".zip"));
         if (zips == null || zips.length == 0) {
-            File[] backups = FF7FS_DIR.listFiles((d, n) -> isBackup(n));
+            File[] backups = dir.listFiles((d, n) -> isBackup(n));
             if (backups != null && backups.length == 1) return backups[0];
-            problem[0] = backups != null && backups.length > 1
-                    ? "Several NoxPlayer backups in FF7FS: keep only the one with the game."
-                    : "Copy " + ZIP_NAME + ", or a NoxPlayer backup (.npbk) of your install, into the FF7FS "
-                    + "folder of this device (see the README).";
+            if (backups != null && backups.length > 1) {
+                problem[0] = "Several NoxPlayer backups in " + label + ": keep only the one with the game.";
+            }
             return null;
         }
         if (zips.length > 1) {
-            problem[0] = "Several .zip files in FF7FS: name yours " + ZIP_NAME + ".";
+            problem[0] = "Several .zip files in " + label + ": name yours " + ZIP_NAME + ".";
             return null;
         }
+        return zips[0];
+    }
+
+    private static File findZip(String[] problem) {
+        File candidate = findZipInDir(FF7FS_DIR, "Documents/FF7FS", problem);
+        if (candidate == null && problem[0] == null && LEGACY_FF7FS_DIR.isDirectory()) {
+            candidate = findZipInDir(LEGACY_FF7FS_DIR, "FF7FS", problem);
+        }
+        if (candidate == null) {
+            if (problem[0] == null) {
+                problem[0] = "Copy " + ZIP_NAME + ", or a NoxPlayer backup (.npbk) of your install, into the "
+                        + "Documents/FF7FS folder of this device (see the README).";
+            }
+            return null;
+        }
+        File[] zips = new File[] {candidate};
         try (ZipFile z = new ZipFile(zips[0])) {
             if (z.getEntry(XAPK_MEMBER) == null) {
                 problem[0] = zips[0].getName() + " does not contain " + XAPK_MEMBER + ".";
@@ -492,15 +511,15 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         File[] p12s = backup.isFile() ? new File[] {backup}
                 : FF7FS_DIR.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".p12"));
         if (p12s == null || p12s.length == 0) {
-            return "A new key will be created, with a copy in FF7FS/" + KEY_BACKUP + ".";
+            return "A new key will be created, with a copy in Documents/FF7FS/" + KEY_BACKUP + ".";
         }
-        if (p12s.length > 1) throw new Exception("Several .p12 files in FF7FS: keep only the game's key.");
+        if (p12s.length > 1) throw new Exception("Several .p12 files in Documents/FF7FS: keep only the game's key.");
         try {
             importKey(p12s[0], KEY_PASSWORD);
-            return "Imported from FF7FS/" + p12s[0].getName() + " · " + fingerprint(key.certificate);
+            return "Imported from Documents/FF7FS/" + p12s[0].getName() + " · " + fingerprint(key.certificate);
         } catch (Exception e) {
             keyToImport = p12s[0];
-            return "FF7FS/" + p12s[0].getName() + " is protected by a password.";
+            return "Documents/FF7FS/" + p12s[0].getName() + " is protected by a password.";
         }
     }
 

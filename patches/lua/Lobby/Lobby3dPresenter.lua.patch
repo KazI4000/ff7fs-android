@@ -1,9 +1,684 @@
 --- a/Lobby/Lobby3dPresenter.lua
 +++ b/Lobby/Lobby3dPresenter.lua
-@@ -93,6 +93,44 @@
- 			self:setupActor( self._lobbyModel._partyPlayerInfoList )
- 			self:setupChocoboActor( self._lobbyModel._partyPlayerInfoList )
- 			self:setupCamera()
+@@ -1,580 +1,629 @@
+------------------------------------------------------
+---
+--- Lobby3dPresenter
+---
+------------------------------------------------------
+-Global.Lobby3dPresenter = class("Lobby3dPresenter")
+-local MyClass = Global.Lobby3dPresenter
+-
+-	MyClass.MAIN_PLAYER_TARGET = 1
+-	MyClass.OTHER_PLAYER_TARGET_START_INDEX = 2
+-	MyClass.PLAYER_TARGET_NUM = 3
+-
+-	MyClass.LIGHT_CHANNELS = {
+-		{ true, true, false },
+-		{ true, false, true },
+-		{ true, false, true }
+-	}
+-
+-	MyClass.LAST_SEASON_CHANNELS = {
+-		{ false, true, false },
+-		{ false, false, true },
+-		{ false, false, true }
+-	}
+-
+-	-----------------------------------------------------
+-	-- ctor
+-	-----------------------------------------------------
+-	function MyClass:ctor( lobbyLevel, lobbyModel, cameraActor )
+-
+-		self._lobbyLevel = lobbyLevel
+-		self._lobbyModel = lobbyModel
+-		self._cameraActor = cameraActor
+-
+-		self:initialize()
+-	end
+-
+-	-----------------------------------------------------
+-	-- dispose
+-	-----------------------------------------------------
+-	function MyClass:dispose()
+-
+-		self._lobbyLevel = nil
+-
+-
+-		for key, actor in pairs( self._actors ) do
+-
+-			actor:dispose()
+-		end
+-
+-		for key, actor in pairs( self._chocoboActors ) do
+-
+-			actor:dispose()
+-		end
+-
+-		self._actors = nil
+-		self._chocoboActors = nil
+-		safeRemoveObserver( self, "_lobbyModel" )
+-	end
+-
+-	-----------------------------------------------------
+-	-- initialize
+-	-----------------------------------------------------
+-	function MyClass:initialize()
+-
+-		self._actors = {}
+-		self._actorSlotList = {}
+-		self._chocoboActors = {}
+-
+-		self._lobbyModel:addObserver( self )
+-
+-		self._lobbyLevel:setChangeLevelStateCallback( handler( self, self.onChangeLevelState ) )
+-
+-		self:initializePageEventListeners()
+-	end
+-
+-	-----------------------------------------------------
+-	-- initializePageEventListeners
+-	-----------------------------------------------------
+-	function MyClass:initializePageEventListeners()
+-
+-		self[ Define.WindowEvent.OPEN ] = self.onPageOpen
+-		self[ Define.WindowEvent.SHOWN ] = self.onPageShown
+-		self[ Define.WindowEvent.HIDDENED ] = self.onPageHiddened
+-	end
+-
+-	-----------------------------------------------------
+-	-- onChangeLevelState
+-	-----------------------------------------------------
+-	function MyClass:onChangeLevelState( state )
+-
+-		if state == Define.LevelState.SHOWN then
+-
+-			self:setupActor( self._lobbyModel._partyPlayerInfoList )
+-			self:setupChocoboActor( self._lobbyModel._partyPlayerInfoList )
+-			self:setupCamera()
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- createActor
+-	-----------------------------------------------------
+-	function MyClass:createActor( playerId, targetData )
+-
+-		local actor = DisplayAvatarCharacter:create( targetData.location )
+-		self._actors[ playerId ] = actor
+-		actor:setMeshLoadCompletedCallback( handler( self, self.onActorMeshLoadCompleted ) )
+-
+-		if targetData.motionType == EOutGameTargetPointMotionType.Emote and targetData.emoteId ~= 0 then
+-
+-			actor:startEmote( targetData.emoteId )
+-
+-		elseif targetData.motionType == EOutGameTargetPointMotionType.AnimInstance and targetData.animInstance ~= nil then
+-
+-			actor:setAnimInstance( targetData.animInstance )
+-
+-		end
+-
+-		local avatarInfo = self._lobbyModel:getPartyAvatarInfo( playerId )
+-		self:updateActor( playerId, avatarInfo )
+-
+-		return actor
+-	end
+-
+-	-----------------------------------------------------
+-	-- createChocoboActor
+-	-----------------------------------------------------
+-	function MyClass:createChocoboActor( playerId, targetData )
+-
+-		local actor = DisplayChocoboActor:create( targetData.location )
+-		self._chocoboActors[ playerId ] = actor
+-		actor:setMeshLoadCompletedCallback( handler( self, self.onActorMeshLoadCompleted ) )
+-		actor:setBodyMeshLoadCompletedCallback( handler( self, self.onActorMeshLoadCompleted ) )
+-
+-		local chocoboInfo = self._lobbyModel:getPartyChocoboInfo( playerId )
+-		self:updateChocoboActor( playerId, chocoboInfo )
+-
+-		return actor
+-	end
+-
+-	-----------------------------------------------------
+-	-- isValidPlayerActor
+-	-----------------------------------------------------
+-	function MyClass:isValidPlayerActor( playerId )
+-
+-		if self._actors[ playerId ] == nil then
+-
+-			return false
+-		end
+-
+-		return true
+-	end
+-
+-	-----------------------------------------------------
+-	-- isValidChocoboActor
+-	-----------------------------------------------------
+-	function MyClass:isValidChocoboActor( playerId )
+-
+-		if self._chocoboActors[ playerId ] == nil then
+-
+-			return false
+-		end
+-
+-		return true
+-	end
+-
+-	-----------------------------------------------------
+-	-- newActor
+-	-----------------------------------------------------
+-	function MyClass:newActor( playerId, isPlayer )
+-
+-		local targetData = nil
+-
+-		if isPlayer then
+-
+-			targetData = self._lobbyLevel:getPlayerTargetData( self.MAIN_PLAYER_TARGET )
+-		else
+-
+-			for index = self.OTHER_PLAYER_TARGET_START_INDEX, self._lobbyLevel:getPlayerTargetNum() do
+-
+-				if self._actorSlotList[index] == nil then
+-
+-					targetData = self._lobbyLevel:getPlayerTargetData( index )
+-					self._actorSlotList[index] = playerId
+-					break
+-				end
+-			end
+-		end
+-
+-		if targetData ~= nil or targetData ~= {} then
+-
+-			local actor = self:createActor( playerId, targetData )
+-			actor:setActorRotation( targetData.rotation )
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- newChocoboActor
+-	-----------------------------------------------------
+-	function MyClass:newChocoboActor( playerId, isPlayer )
+-
+-		local targetData = nil
+-
+-		if isPlayer then
+-
+-			targetData = self._lobbyLevel:getChocoboTargetPointData( self.MAIN_PLAYER_TARGET )
+-		else
+-
+-			local index = table.keyof( self._actorSlotList, playerId )
+-			if index >= self.OTHER_PLAYER_TARGET_START_INDEX and index <= self._lobbyLevel:getPlayerTargetNum() then
+-
+-				targetData = self._lobbyLevel:getChocoboTargetPointData( index )
+-			end
+-		end
+-
+-		if targetData ~= nil and targetData ~= {} then
+-
+-			local actor = self:createChocoboActor( playerId, targetData )
+-			actor:setActorRotation( targetData.rotation )
+-			actor:setScale( targetData.scale )
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- deleteActor
+-	-----------------------------------------------------
+-	function MyClass:deleteActor( playerId )
+-
+-		if self:isValidPlayerActor( playerId ) then
+-
+-			self._actors[ playerId ]:dispose()
+-			self._actors[ playerId ] = nil
+-
+-			for index = self.OTHER_PLAYER_TARGET_START_INDEX, self._lobbyLevel:getPlayerTargetNum() do
+-
+-				if self._actorSlotList[ index ] ~= nil and self._actorSlotList[ index ] == playerId then
+-
+-					self._actorSlotList[ index ] = nil
+-					break
+-				end
+-			end
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- deleteChocoboActor
+-	-----------------------------------------------------
+-	function MyClass:deleteChocoboActor( playerId )
+-
+-		if self:isValidChocoboActor( playerId ) then
+-
+-			self._chocoboActors[ playerId ]:dispose()
+-			self._chocoboActors[ playerId ] = nil
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- updateActor
+-	-----------------------------------------------------
+-	function MyClass:updateActor( playerId, avatarInfo )
+-
+-		local actor = self._actors[ playerId ]
+-
+-		if not isValid( actor ) or not isValid( avatarInfo ) then
+-
+-			printWarning( "updateActor actor nil" )
+-			return
+-		end
+-
+-		local skinInfo = DisplayActorUtility.createAvatarSkinInfo( avatarInfo.headItemId, avatarInfo.hairItemId, avatarInfo.bodyItemId, avatarInfo.backblingItemId, avatarInfo.facialAttachmentItemId, avatarInfo.headAttachmentItemId )
+-		local faceInfo = DisplayActorUtility.createAvatarFaceInfo( avatarInfo.faceItemId, avatarInfo.eyebrowItemId, avatarInfo.eyeItemId, avatarInfo.noseItemId, avatarInfo.mouthItemId )
+-		local colorInfo = DisplayActorUtility.createAvatarColorInfo( avatarInfo.skinColorId, avatarInfo.leftEyeColorId, avatarInfo.rightEyeColorId, avatarInfo.hairColorId )
+-
+-		local isHidden = actor:isActorHidden()
+-		self._actors[ playerId ] = DisplayActorUtility.setupDisplayCharacter( actor, skinInfo, faceInfo, avatarInfo.contourId, colorInfo , avatarInfo.voicePresetId, nil, nil, nil, nil )
+-		self._actors[ playerId ]:setActorHidden( isHidden )
+-
+-		self:updateLightChannels( playerId )
+-	end
+-
+-	-----------------------------------------------------
+-	-- updateChocoboActor
+-	-----------------------------------------------------
+-	function MyClass:updateChocoboActor( playerId, chocoboInfo )
+-
+-		local actor = self._chocoboActors[ playerId ]
+-
+-		if not isValid( actor ) then
+-
+-			printWarning( "updateChocoboActor actor nil" )
+-			return
+-		elseif not isValid( chocoboInfo ) then
+-
+-			self:deleteChocoboActor( playerId )
+-			return
+-		end
+-
+-		local isHidden = actor:isActorHidden()
+-		self._chocoboActors[ playerId ] = DisplayActorUtility.setupDisplayChocobo( actor
+-																				, chocoboInfo.harnessId
+-																				, chocoboInfo.saddleId
+-																				, chocoboInfo.bodyId
+-																				, chocoboInfo.colorId
+-																				, chocoboInfo.appearanceId )
+-		self._chocoboActors[ playerId ]:setActorHidden( isHidden )
+-
+-		self:updateChocoboLightChannels( playerId )
+-	end
+-
+-	-----------------------------------------------------
+-	-- updateLightChannels
+-	-----------------------------------------------------
+-	function MyClass:updateLightChannels( playerId )
+-
+-		local slotIndex = self._lobbyModel:getPartyPlayerViewSlot( playerId )
+-		local actor = self._actors[ playerId ]
+-		local lightChannels = self.LIGHT_CHANNELS[ slotIndex ]
+-
+-		if not isValid( actor ) then
+-
+-			return
+-		end
+-
+-		if self._lobbyModel._homeBgId == 13 then
+-
+-			lightChannels = self.LAST_SEASON_CHANNELS[ slotIndex ]
+-		end
+-
+-		print("===========================")
+-		print(slotIndex)
+-		dump(lightChannels)
+-		print("===========================")
+-
+-		if isValid( lightChannels ) then
+-
+-			actor:setLightingChannels( lightChannels[1], lightChannels[2], lightChannels[3] )
+-		else
+-
+-			actor:setLightingChannels( true, false, false )
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- updateChocoboLightChannels
+-	-----------------------------------------------------
+-	function MyClass:updateChocoboLightChannels( playerId )
+-
+-		local slotIndex = self._lobbyModel:getPartyPlayerViewSlot( playerId )
+-		local actor = self._chocoboActors[ playerId ]
+-		local lightChannels = self.LIGHT_CHANNELS[ slotIndex ]
+-
+-		if not isValid( actor ) then
+-
+-			return
+-		end
+-
+-		if isValid( lightChannels ) then
+-
+-			actor:setLightingChannels( lightChannels[1], lightChannels[2], lightChannels[3] )
+-		else
+-
+-			actor:setLightingChannels( true, false, false )
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- isEnableOperationActor
+-	-----------------------------------------------------
+-	function MyClass:isEnableOperationActor()
+-
+-		if self._lobbyLevel._levelState == Define.LevelState.SHOWN
+-		or self._lobbyLevel._levelState == Define.LevelState.LOADED
+-		then
+-
+-			return true
+-		end
+-
+-		return false
+-	end
+-
+-	-----------------------------------------------------
+-	-- setupActor
+-	-----------------------------------------------------
+-	function MyClass:setupActor( partyPlayerInfoList )
+-
+-		for playerId, playerData in pairs( partyPlayerInfoList ) do
+-
+-			if not self:isValidPlayerActor( playerId )
+-				and self._lobbyLevel:getLevelState() == Define.LevelState.SHOWN then
+-
+-				self:newActor( playerId, playerData.isPlayer )
+-			end
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- setupChocoboActor
+-	-----------------------------------------------------
+-	function MyClass:setupChocoboActor( partyPlayerInfoList )
+-
+-		for playerId, playerData in pairs( partyPlayerInfoList ) do
+-
+-			local chocoboInfo = self._lobbyModel:getPartyChocoboInfo( playerId )
+-			if not self:isValidChocoboActor( playerId )
+-				and self._lobbyModel:isChocoboInfo( chocoboInfo )
+-				and self._lobbyLevel:getLevelState() == Define.LevelState.SHOWN then
+-
+-				self:newChocoboActor( playerId, playerData.isPlayer )
+-			end
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- actorMeshLoadCompleted
+-	-----------------------------------------------------
+-	function MyClass:onActorMeshLoadCompleted( actor )
+-
+-		if not actor:isActorHidden() then
+-
+-			actor:playChangeEffect()
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- playActorEmoteItem
+-	-----------------------------------------------------
+-	function MyClass:playActorEmoteItem( playerId, emoteItemId )
+-
+-		if self:isValidPlayerActor( playerId ) then
+-
+-			self._actors[ playerId ]:startEmote( emoteItemId )
+-		end
+-	end
+-
+-	-----------------------------------------------------
+-	-- setupCamera
+-	-----------------------------------------------------
+-	function MyClass:setupCamera()
+-
+-		local data = self._lobbyLevel:getCameraTargetPointData()
+-
+-		self._cameraActor:setActorLocation( data.location )
+-		self._cameraActor:setActorRotation( data.rotation )
+-		self._cameraActor:setFieldOfView( data.fov )
+-
+-		print("lobby camera")
+-	end
+-
+---==============================================================================================
+--- page event
+---==============================================================================================
+-
+-	-----------------------------------------------------
+-	-- onPageOpen
+-	-----------------------------------------------------
+-	function MyClass:onPageOpen()
+-
+-		self:callActorFunction( "setActorHidden", false )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onPageShown
+-	-----------------------------------------------------
+-	function MyClass:onPageShown()
+-
+-		self:callActorFunction( "setActorHidden", false )
+-	end
+-
+-	-----------------------------------------------------
+-	-- onPageHidden
+-	-----------------------------------------------------
+-	function MyClass:onPageHiddened( param )
+-
+-		if param.disableTransition then
+-
+-			return
+-		end
+-
+-		self:callActorFunction( "setActorHidden", true )
+-	end
+-
+-	-----------------------------------------------------
+-	-- callActorFunction
+-	-----------------------------------------------------
+-	function MyClass:callActorFunction( functionName, param )
+-
+-		for key, actor in pairs( self._actors ) do
+-
+-			actor[functionName]( actor, param )
+-		end
+-
+-		for key, actor in pairs( self._chocoboActors ) do
+-
+-			actor[functionName]( actor, param )
+-		end
+-	end
+-
+---==============================================================================================
+--- event
+---==============================================================================================
+-
+-	-----------------------------------------------------
+-	-- EVENT_setPartyPlayerInfoList
+-	-----------------------------------------------------
+-	function MyClass:EVENT_setPartyPlayerInfoList( param )
+-
+-		if not self:isEnableOperationActor() then
+-
+-			return
+-		end
+-
+-		local deleteList = {}
+-		for _, slotPlayerId in pairs( self._actorSlotList ) do
+-
+-			local isFound = false
+-			for partyPlayerId, partyPlayerData in pairs( param.partyPlayerInfoList ) do
+-
+-				if partyPlayerId == slotPlayerId then
+-
+-					isFound = true
+-				end
+-			end
+-
+-			if not isFound then
+-
+-				table.insert( deleteList, slotPlayerId )
+-			end
+-		end
+-
+-		for index, playerId in ipairs( deleteList ) do
+-
+-			self:deleteActor( playerId )
+-			self:deleteChocoboActor( playerId )
+-		end
+-
+-		self:setupActor( param.partyPlayerInfoList )
+-		self:setupChocoboActor( param.partyPlayerInfoList )
+-	end
+-
+-	-----------------------------------------------------
+-	-- EVENT_removePartPlayerViewSlotList
+-	-----------------------------------------------------
+-	function MyClass:EVENT_removePartPlayerViewSlotList( param )
+-
+-		self:deleteActor( param.removePlayerId )
+-		self:deleteChocoboActor( param.removePlayerId )
+-	end
+-
+-	-----------------------------------------------------
+-	-- EVENT_setPartyAvatarInfo
+-	-----------------------------------------------------
+-	function MyClass:EVENT_setPartyAvatarInfo( param )
+-
+-		self:updateActor( param.playerId, param.avatarInfo )
+-	end
+-
+-	-----------------------------------------------------
+-	-- EVENT_setPartyChocoboInfo
+-	-----------------------------------------------------
+-	function MyClass:EVENT_setPartyChocoboInfo( param )
+-
+-		self:updateChocoboActor( param.playerId, param.chocoboInfo )
+-	end
+-
+-	-----------------------------------------------------
+-	-- EVENT_setPartPlayerViewSlotList
+-	-----------------------------------------------------
+-	function MyClass:EVENT_setPartPlayerViewSlotList( param )
+-
+-		self:updateLightChannels( param.addPlayerId )
+-		self:updateChocoboLightChannels( param.addPlayerId )
+-	end
+-
+-	-----------------------------------------------------
+-	-- EVENT_notifyExecuteEmoteItemId
+-	-----------------------------------------------------
+-	function MyClass:EVENT_notifyExecuteEmoteItemId( param )
+-
+-		self:playActorEmoteItem( param.playerId, param.emoteItemId )
+-	end
+-return MyClass
++-----------------------------------------------------
++--
++-- Lobby3dPresenter
++--
++-----------------------------------------------------
++Global.Lobby3dPresenter = class("Lobby3dPresenter")
++local MyClass = Global.Lobby3dPresenter
++
++	MyClass.MAIN_PLAYER_TARGET = 1
++	MyClass.OTHER_PLAYER_TARGET_START_INDEX = 2
++	MyClass.PLAYER_TARGET_NUM = 3
++
++	MyClass.LIGHT_CHANNELS = {
++		{ true, true, false },
++		{ true, false, true },
++		{ true, false, true }
++	}
++
++	MyClass.LAST_SEASON_CHANNELS = {
++		{ false, true, false },
++		{ false, false, true },
++		{ false, false, true }
++	}
++
++	-----------------------------------------------------
++	-- ctor
++	-----------------------------------------------------
++	function MyClass:ctor( lobbyLevel, lobbyModel, cameraActor )
++
++		self._lobbyLevel = lobbyLevel
++		self._lobbyModel = lobbyModel
++		self._cameraActor = cameraActor
++
++		self:initialize()
++	end
++
++	-----------------------------------------------------
++	-- dispose
++	-----------------------------------------------------
++	function MyClass:dispose()
++
++		self._lobbyLevel = nil
++
++
++		for key, actor in pairs( self._actors ) do
++
++			actor:dispose()
++		end
++
++		for key, actor in pairs( self._chocoboActors ) do
++
++			actor:dispose()
++		end
++
++		self._actors = nil
++		self._chocoboActors = nil
++		safeRemoveObserver( self, "_lobbyModel" )
++	end
++
++	-----------------------------------------------------
++	-- initialize
++	-----------------------------------------------------
++	function MyClass:initialize()
++
++		self._actors = {}
++		self._actorSlotList = {}
++		self._chocoboActors = {}
++
++		self._lobbyModel:addObserver( self )
++
++		self._lobbyLevel:setChangeLevelStateCallback( handler( self, self.onChangeLevelState ) )
++
++		self:initializePageEventListeners()
++	end
++
++	-----------------------------------------------------
++	-- initializePageEventListeners
++	-----------------------------------------------------
++	function MyClass:initializePageEventListeners()
++
++		self[ Define.WindowEvent.OPEN ] = self.onPageOpen
++		self[ Define.WindowEvent.SHOWN ] = self.onPageShown
++		self[ Define.WindowEvent.HIDDENED ] = self.onPageHiddened
++	end
++
++	-----------------------------------------------------
++	-- onChangeLevelState
++	-----------------------------------------------------
++	function MyClass:onChangeLevelState( state )
++
++		if state == Define.LevelState.SHOWN then
++
++			local okA, errA = pcall( function() self:setupActor( self._lobbyModel._partyPlayerInfoList ) end )
++			if not okA then
++				pcall( ff7fsLog, "[Lobby3d] setupActor deferred: " .. tostring( errA ) )
++			end
++			pcall( function() self:setupChocoboActor( self._lobbyModel._partyPlayerInfoList ) end )
++			self:setupCamera()
 +		end
 +	end
 +
@@ -42,27 +717,496 @@
 +		self:ff7fsClearActorsForBgSwitch()
 +		if self._lobbyLevel ~= nil and self._lobbyLevel.ff7fsReloadBackground ~= nil then
 +			self._lobbyLevel:ff7fsReloadBackground( nextBgId, self._lobbyModel._homeBgUnlockItemIds or {} )
- 		end
- 	end
- 
-@@ -437,10 +475,18 @@
- 	function MyClass:setupCamera()
- 
- 		local data = self._lobbyLevel:getCameraTargetPointData()
--
--		self._cameraActor:setActorLocation( data.location )
++		end
++	end
++
++	-----------------------------------------------------
++	-- createActor
++	-----------------------------------------------------
++	function MyClass:createActor( playerId, targetData )
++
++		local actor = DisplayAvatarCharacter:create( targetData.location )
++		self._actors[ playerId ] = actor
++		actor:setMeshLoadCompletedCallback( handler( self, self.onActorMeshLoadCompleted ) )
++
++		if targetData.motionType == EOutGameTargetPointMotionType.Emote and targetData.emoteId ~= 0 then
++
++			actor:startEmote( targetData.emoteId )
++
++		elseif targetData.motionType == EOutGameTargetPointMotionType.AnimInstance and targetData.animInstance ~= nil then
++
++			actor:setAnimInstance( targetData.animInstance )
++
++		end
++
++		local avatarInfo = self._lobbyModel:getPartyAvatarInfo( playerId )
++		self:updateActor( playerId, avatarInfo )
++
++		return actor
++	end
++
++	-----------------------------------------------------
++	-- createChocoboActor
++	-----------------------------------------------------
++	function MyClass:createChocoboActor( playerId, targetData )
++
++		local actor = DisplayChocoboActor:create( targetData.location )
++		self._chocoboActors[ playerId ] = actor
++		actor:setMeshLoadCompletedCallback( handler( self, self.onActorMeshLoadCompleted ) )
++		actor:setBodyMeshLoadCompletedCallback( handler( self, self.onActorMeshLoadCompleted ) )
++
++		local chocoboInfo = self._lobbyModel:getPartyChocoboInfo( playerId )
++		self:updateChocoboActor( playerId, chocoboInfo )
++
++		return actor
++	end
++
++	-----------------------------------------------------
++	-- isValidPlayerActor
++	-----------------------------------------------------
++	function MyClass:isValidPlayerActor( playerId )
++
++		if self._actors[ playerId ] == nil then
++
++			return false
++		end
++
++		return true
++	end
++
++	-----------------------------------------------------
++	-- isValidChocoboActor
++	-----------------------------------------------------
++	function MyClass:isValidChocoboActor( playerId )
++
++		if self._chocoboActors[ playerId ] == nil then
++
++			return false
++		end
++
++		return true
++	end
++
++	-----------------------------------------------------
++	-- newActor
++	-----------------------------------------------------
++	function MyClass:newActor( playerId, isPlayer )
++
++		local targetData = nil
++
++		if isPlayer then
++
++			targetData = self._lobbyLevel:getPlayerTargetData( self.MAIN_PLAYER_TARGET )
++		else
++
++			for index = self.OTHER_PLAYER_TARGET_START_INDEX, self._lobbyLevel:getPlayerTargetNum() do
++
++				if self._actorSlotList[index] == nil then
++
++					targetData = self._lobbyLevel:getPlayerTargetData( index )
++					self._actorSlotList[index] = playerId
++					break
++				end
++			end
++		end
++
++		if targetData ~= nil or targetData ~= {} then
++
++			local actor = self:createActor( playerId, targetData )
++			actor:setActorRotation( targetData.rotation )
++		end
++	end
++
++	-----------------------------------------------------
++	-- newChocoboActor
++	-----------------------------------------------------
++	function MyClass:newChocoboActor( playerId, isPlayer )
++
++		local targetData = nil
++
++		if isPlayer then
++
++			targetData = self._lobbyLevel:getChocoboTargetPointData( self.MAIN_PLAYER_TARGET )
++		else
++
++			local index = table.keyof( self._actorSlotList, playerId )
++			if index >= self.OTHER_PLAYER_TARGET_START_INDEX and index <= self._lobbyLevel:getPlayerTargetNum() then
++
++				targetData = self._lobbyLevel:getChocoboTargetPointData( index )
++			end
++		end
++
++		if targetData ~= nil and targetData ~= {} then
++
++			local actor = self:createChocoboActor( playerId, targetData )
++			actor:setActorRotation( targetData.rotation )
++			actor:setScale( targetData.scale )
++		end
++	end
++
++	-----------------------------------------------------
++	-- deleteActor
++	-----------------------------------------------------
++	function MyClass:deleteActor( playerId )
++
++		if self:isValidPlayerActor( playerId ) then
++
++			self._actors[ playerId ]:dispose()
++			self._actors[ playerId ] = nil
++
++			for index = self.OTHER_PLAYER_TARGET_START_INDEX, self._lobbyLevel:getPlayerTargetNum() do
++
++				if self._actorSlotList[ index ] ~= nil and self._actorSlotList[ index ] == playerId then
++
++					self._actorSlotList[ index ] = nil
++					break
++				end
++			end
++		end
++	end
++
++	-----------------------------------------------------
++	-- deleteChocoboActor
++	-----------------------------------------------------
++	function MyClass:deleteChocoboActor( playerId )
++
++		if self:isValidChocoboActor( playerId ) then
++
++			self._chocoboActors[ playerId ]:dispose()
++			self._chocoboActors[ playerId ] = nil
++		end
++	end
++
++	-----------------------------------------------------
++	-- updateActor
++	-----------------------------------------------------
++	function MyClass:updateActor( playerId, avatarInfo )
++
++		local actor = self._actors[ playerId ]
++
++		if not isValid( actor ) or not isValid( avatarInfo ) then
++
++			printWarning( "updateActor actor nil" )
++			return
++		end
++
++		local skinInfo = DisplayActorUtility.createAvatarSkinInfo( avatarInfo.headItemId, avatarInfo.hairItemId, avatarInfo.bodyItemId, avatarInfo.backblingItemId, avatarInfo.facialAttachmentItemId, avatarInfo.headAttachmentItemId )
++		local faceInfo = DisplayActorUtility.createAvatarFaceInfo( avatarInfo.faceItemId, avatarInfo.eyebrowItemId, avatarInfo.eyeItemId, avatarInfo.noseItemId, avatarInfo.mouthItemId )
++		local colorInfo = DisplayActorUtility.createAvatarColorInfo( avatarInfo.skinColorId, avatarInfo.leftEyeColorId, avatarInfo.rightEyeColorId, avatarInfo.hairColorId )
++
++		local isHidden = actor:isActorHidden()
++		self._actors[ playerId ] = DisplayActorUtility.setupDisplayCharacter( actor, skinInfo, faceInfo, avatarInfo.contourId, colorInfo , avatarInfo.voicePresetId, nil, nil, nil, nil )
++		self._actors[ playerId ]:setActorHidden( isHidden )
++
++		self:updateLightChannels( playerId )
++	end
++
++	-----------------------------------------------------
++	-- updateChocoboActor
++	-----------------------------------------------------
++	function MyClass:updateChocoboActor( playerId, chocoboInfo )
++
++		local actor = self._chocoboActors[ playerId ]
++
++		if not isValid( actor ) then
++
++			printWarning( "updateChocoboActor actor nil" )
++			return
++		elseif not isValid( chocoboInfo ) then
++
++			self:deleteChocoboActor( playerId )
++			return
++		end
++
++		local isHidden = actor:isActorHidden()
++		self._chocoboActors[ playerId ] = DisplayActorUtility.setupDisplayChocobo( actor
++																				, chocoboInfo.harnessId
++																				, chocoboInfo.saddleId
++																				, chocoboInfo.bodyId
++																				, chocoboInfo.colorId
++																				, chocoboInfo.appearanceId )
++		self._chocoboActors[ playerId ]:setActorHidden( isHidden )
++
++		self:updateChocoboLightChannels( playerId )
++	end
++
++	-----------------------------------------------------
++	-- updateLightChannels
++	-----------------------------------------------------
++	function MyClass:updateLightChannels( playerId )
++
++		local slotIndex = self._lobbyModel:getPartyPlayerViewSlot( playerId )
++		local actor = self._actors[ playerId ]
++		local lightChannels = self.LIGHT_CHANNELS[ slotIndex ]
++
++		if not isValid( actor ) then
++
++			return
++		end
++
++		if self._lobbyModel._homeBgId == 13 then
++
++			lightChannels = self.LAST_SEASON_CHANNELS[ slotIndex ]
++		end
++
++		print("===========================")
++		print(slotIndex)
++		dump(lightChannels)
++		print("===========================")
++
++		if isValid( lightChannels ) then
++
++			actor:setLightingChannels( lightChannels[1], lightChannels[2], lightChannels[3] )
++		else
++
++			actor:setLightingChannels( true, false, false )
++		end
++	end
++
++	-----------------------------------------------------
++	-- updateChocoboLightChannels
++	-----------------------------------------------------
++	function MyClass:updateChocoboLightChannels( playerId )
++
++		local slotIndex = self._lobbyModel:getPartyPlayerViewSlot( playerId )
++		local actor = self._chocoboActors[ playerId ]
++		local lightChannels = self.LIGHT_CHANNELS[ slotIndex ]
++
++		if not isValid( actor ) then
++
++			return
++		end
++
++		if isValid( lightChannels ) then
++
++			actor:setLightingChannels( lightChannels[1], lightChannels[2], lightChannels[3] )
++		else
++
++			actor:setLightingChannels( true, false, false )
++		end
++	end
++
++	-----------------------------------------------------
++	-- isEnableOperationActor
++	-----------------------------------------------------
++	function MyClass:isEnableOperationActor()
++
++		if self._lobbyLevel._levelState == Define.LevelState.SHOWN
++		or self._lobbyLevel._levelState == Define.LevelState.LOADED
++		then
++
++			return true
++		end
++
++		return false
++	end
++
++	-----------------------------------------------------
++	-- setupActor
++	-----------------------------------------------------
++	function MyClass:setupActor( partyPlayerInfoList )
++
++		for playerId, playerData in pairs( partyPlayerInfoList ) do
++
++			if not self:isValidPlayerActor( playerId )
++				and self._lobbyLevel:getLevelState() == Define.LevelState.SHOWN then
++
++				self:newActor( playerId, playerData.isPlayer )
++			end
++		end
++	end
++
++	-----------------------------------------------------
++	-- setupChocoboActor
++	-----------------------------------------------------
++	function MyClass:setupChocoboActor( partyPlayerInfoList )
++
++		for playerId, playerData in pairs( partyPlayerInfoList ) do
++
++			local chocoboInfo = self._lobbyModel:getPartyChocoboInfo( playerId )
++			if not self:isValidChocoboActor( playerId )
++				and self._lobbyModel:isChocoboInfo( chocoboInfo )
++				and self._lobbyLevel:getLevelState() == Define.LevelState.SHOWN then
++
++				self:newChocoboActor( playerId, playerData.isPlayer )
++			end
++		end
++	end
++
++	-----------------------------------------------------
++	-- actorMeshLoadCompleted
++	-----------------------------------------------------
++	function MyClass:onActorMeshLoadCompleted( actor )
++
++		if not actor:isActorHidden() then
++
++			actor:playChangeEffect()
++		end
++	end
++
++	-----------------------------------------------------
++	-- playActorEmoteItem
++	-----------------------------------------------------
++	function MyClass:playActorEmoteItem( playerId, emoteItemId )
++
++		if self:isValidPlayerActor( playerId ) then
++
++			self._actors[ playerId ]:startEmote( emoteItemId )
++		end
++	end
++
++	-----------------------------------------------------
++	-- setupCamera
++	-----------------------------------------------------
++	function MyClass:setupCamera()
++
++		local data = self._lobbyLevel:getCameraTargetPointData()
 +		if data == nil then
 +			return
 +		end
 +
 +		-- [FF7FS local preservation] Apply exact absolute camera transform + FOV + ViewTarget per scene
 +		self._cameraActor:setActorLocation( data.location, false, true )
- 		self._cameraActor:setActorRotation( data.rotation )
- 		self._cameraActor:setFieldOfView( data.fov )
++		self._cameraActor:setActorRotation( data.rotation )
++		self._cameraActor:setFieldOfView( data.fov )
 +		pcall( function() self._cameraActor:setViewTargetWithBlend( 0 ) end )
 +
 +		-- [FF7FS local preservation] Ensure Lobby/Menus always stay in 2D Cinema mode (no 6DoF)
 +		if ff7fsSetVrBattleMode then ff7fsSetVrBattleMode( false ) end
- 
- 		print("lobby camera")
- 	end
++
++		print("lobby camera")
++	end
++
++--==============================================================================================
++-- page event
++--==============================================================================================
++
++	-----------------------------------------------------
++	-- onPageOpen
++	-----------------------------------------------------
++	function MyClass:onPageOpen()
++
++		self:callActorFunction( "setActorHidden", false )
++	end
++
++	-----------------------------------------------------
++	-- onPageShown
++	-----------------------------------------------------
++	function MyClass:onPageShown()
++
++		self:callActorFunction( "setActorHidden", false )
++	end
++
++	-----------------------------------------------------
++	-- onPageHidden
++	-----------------------------------------------------
++	function MyClass:onPageHiddened( param )
++
++		if param.disableTransition then
++
++			return
++		end
++
++		self:callActorFunction( "setActorHidden", true )
++	end
++
++	-----------------------------------------------------
++	-- callActorFunction
++	-----------------------------------------------------
++	function MyClass:callActorFunction( functionName, param )
++
++		for key, actor in pairs( self._actors ) do
++
++			actor[functionName]( actor, param )
++		end
++
++		for key, actor in pairs( self._chocoboActors ) do
++
++			actor[functionName]( actor, param )
++		end
++	end
++
++--==============================================================================================
++-- event
++--==============================================================================================
++
++	-----------------------------------------------------
++	-- EVENT_setPartyPlayerInfoList
++	-----------------------------------------------------
++	function MyClass:EVENT_setPartyPlayerInfoList( param )
++
++		if not self:isEnableOperationActor() then
++
++			return
++		end
++
++		local deleteList = {}
++		for _, slotPlayerId in pairs( self._actorSlotList ) do
++
++			local isFound = false
++			for partyPlayerId, partyPlayerData in pairs( param.partyPlayerInfoList ) do
++
++				if partyPlayerId == slotPlayerId then
++
++					isFound = true
++				end
++			end
++
++			if not isFound then
++
++				table.insert( deleteList, slotPlayerId )
++			end
++		end
++
++		for index, playerId in ipairs( deleteList ) do
++
++			self:deleteActor( playerId )
++			self:deleteChocoboActor( playerId )
++		end
++
++		self:setupActor( param.partyPlayerInfoList )
++		self:setupChocoboActor( param.partyPlayerInfoList )
++	end
++
++	-----------------------------------------------------
++	-- EVENT_removePartPlayerViewSlotList
++	-----------------------------------------------------
++	function MyClass:EVENT_removePartPlayerViewSlotList( param )
++
++		self:deleteActor( param.removePlayerId )
++		self:deleteChocoboActor( param.removePlayerId )
++	end
++
++	-----------------------------------------------------
++	-- EVENT_setPartyAvatarInfo
++	-----------------------------------------------------
++	function MyClass:EVENT_setPartyAvatarInfo( param )
++
++		self:updateActor( param.playerId, param.avatarInfo )
++	end
++
++	-----------------------------------------------------
++	-- EVENT_setPartyChocoboInfo
++	-----------------------------------------------------
++	function MyClass:EVENT_setPartyChocoboInfo( param )
++
++		self:updateChocoboActor( param.playerId, param.chocoboInfo )
++	end
++
++	-----------------------------------------------------
++	-- EVENT_setPartPlayerViewSlotList
++	-----------------------------------------------------
++	function MyClass:EVENT_setPartPlayerViewSlotList( param )
++
++		self:updateLightChannels( param.addPlayerId )
++		self:updateChocoboLightChannels( param.addPlayerId )
++	end
++
++	-----------------------------------------------------
++	-- EVENT_notifyExecuteEmoteItemId
++	-----------------------------------------------------
++	function MyClass:EVENT_notifyExecuteEmoteItemId( param )
++
++		self:playActorEmoteItem( param.playerId, param.emoteItemId )
++	end
++return MyClass

@@ -116,35 +116,37 @@ final class Style {
     }
 
     /** One step of the checklist: badge, title, detail and an optional action button. */
-    final class Step {
+    static final class Step {
+        private final Style style;
         final LinearLayout root;
         final TextView badge, title, detail;
         final Button action;
 
-        Step(Context ctx, String name) {
+        Step(Style style, Context ctx, String name) {
+            this.style = style;
             root = new LinearLayout(ctx);
             root.setOrientation(LinearLayout.HORIZONTAL);
             root.setGravity(Gravity.CENTER_VERTICAL);
-            root.setPadding(0, dp(10), 0, dp(10));
-            badge = text(ctx, 15, MUTED, BOLD);
-            root.addView(badge, new LinearLayout.LayoutParams(dp(30), dp(30)));
+            root.setPadding(0, style.dp(10), 0, style.dp(10));
+            badge = style.text(ctx, 15, MUTED, BOLD);
+            root.addView(badge, new LinearLayout.LayoutParams(style.dp(30), style.dp(30)));
             LinearLayout texts = new LinearLayout(ctx);
             texts.setOrientation(LinearLayout.VERTICAL);
-            texts.setPadding(dp(14), 0, dp(10), 0);
-            title = text(ctx, 16, TEXT, MEDIUM);
+            texts.setPadding(style.dp(14), 0, style.dp(10), 0);
+            title = style.text(ctx, 16, TEXT, MEDIUM);
             title.setText(name);
-            detail = text(ctx, 13.5f, MUTED, Typeface.DEFAULT);
+            detail = style.text(ctx, 13.5f, MUTED, Typeface.DEFAULT);
             texts.addView(title);
             texts.addView(detail);
             root.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            action = button(ctx, "", false);
+            action = style.button(ctx, "", false);
             action.setVisibility(View.GONE);
             root.addView(action, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
         }
 
         void set(State s, String text) {
-            badge(badge, s);
+            style.badge(badge, s);
             detail.setText(text);
             detail.setTextColor(s == State.ERROR ? ERROR : MUTED);
         }
