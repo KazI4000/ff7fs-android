@@ -577,7 +577,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         }
         new Thread(() -> {
             try {
-                HttpURLConnection conn = (HttpURLConnection) new URL("https://https://https://github.com/repos/KazI4000/ff7fs-android/releases/latest").openConnection();
+                HttpURLConnection conn = (HttpURLConnection) new URL("https://api.github.com/repos/KazI4000/ff7fs-android/releases/latest").openConnection();
                 conn.setRequestProperty("Accept", "application/vnd.github+json");
                 conn.setRequestProperty("User-Agent", "FF7FS-Android-Setup");
                 conn.setConnectTimeout(8000);
