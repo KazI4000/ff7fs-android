@@ -2712,52 +2712,36 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
 
 
 
-def _sync_from_github_main() -> tuple[bool, str]:
-    import importlib, io, tarfile, urllib.request, zipfile
-    url = "https://github.com/KazI4000/ff7fs-android/archive/refs/heads/main.zip"
-    ctx = ssl._create_unverified_context()
-    req = urllib.request.Request(url, headers={"User-Agent": "FF7FS-Android-Updater"})
-    with urllib.request.urlopen(req, timeout=25, context=ctx) as resp:
-        blob = resp.read()
-    files_root = os.path.dirname(PROJECT_ROOT)
-    updated = 0
-    with zipfile.ZipFile(io.BytesIO(blob)) as zf:
-        for info in zf.infolist():
-            if info.is_dir():
-                continue
-            parts = info.filename.split("/", 1)
-            if len(parts) < 2:
-                continue
-            rel = parts[1]
-            if rel.startswith("server/") and rel.endswith(".py"):
-                dst = os.path.join(BASE_DIR, os.path.basename(rel))
-                with open(dst, "wb") as f:
-                    f.write(zf.read(info.filename))
-                updated += 1
-            elif rel.startswith("data/") and not rel.endswith("/"):
-                dst = os.path.join(PROJECT_ROOT, rel)
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                with open(dst, "wb") as f:
-                    f.write(zf.read(info.filename))
-                updated += 1
-            elif rel == "dist/mods.tar":
-                with tarfile.open(fileobj=io.BytesIO(zf.read(info.filename))) as tf:
-                    tf.extractall(files_root)
-                updated += 1
-    for mod in (lobby, mp_db, mp_state, ninja_codec, player_db):
-        try:
-            importlib.reload(mod)
-        except Exception:
-            pass
-    msg = f"Updated {updated} file(s) from KazI4000/ff7fs-android (main)!"
-    os.makedirs("/sdcard/FF7FS", exist_ok=True)
-    with open("/sdcard/FF7FS/update_status.txt", "w", encoding="utf-8") as f:
+def _check_latest_github_release() -> tuple[bool, str]:
+    import urllib.request
+    api_url = "https://api.github.com/repos/KazI4000/ff7fs-android/releases/latest"
+    ctx = ssl.create_default_context()
+    req = urllib.request.Request(
+        api_url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "FF7FS-Android-ReleaseCheck",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=15, context=ctx) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    tag = str(data.get("tag_name") or "unknown")
+    html_url = str(data.get("html_url") or "https://github.com/KazI4000/ff7fs-android/releases")
+    msg = (
+        f"Latest signed release on GitHub: {tag}. "
+        f"Open FF7FS Android Setup -> App Updates (GitHub) to install signed APKs ({html_url})."
+    )
+    os.makedirs(PROJECT_ROOT, exist_ok=True)
+    status_path = os.path.join(PROJECT_ROOT, "update_status.txt")
+    with open(status_path, "w", encoding="utf-8") as f:
         f.write(msg + "\n")
     return True, msg
 
 
 async def _watch_update_trigger():
-    trig = "/sdcard/FF7FS/update_main.trigger"
+    os.makedirs(PROJECT_ROOT, exist_ok=True)
+    trig = os.path.join(PROJECT_ROOT, "update_main.trigger")
+    status_path = os.path.join(PROJECT_ROOT, "update_status.txt")
     while True:
         await asyncio.sleep(0.5)
         if os.path.exists(trig):
@@ -2766,11 +2750,10 @@ async def _watch_update_trigger():
             except OSError:
                 pass
             try:
-                await asyncio.to_thread(_sync_from_github_main)
+                await asyncio.to_thread(_check_latest_github_release)
             except Exception as exc:
-                os.makedirs("/sdcard/FF7FS", exist_ok=True)
-                with open("/sdcard/FF7FS/update_status.txt", "w", encoding="utf-8") as f:
-                    f.write(f"Update failed: {exc}\n")
+                with open(status_path, "w", encoding="utf-8") as f:
+                    f.write(f"Release check failed (TLS verified): {exc}\n")
 
 
 async def start_servers(host: str, http_port: int, https_port: int):

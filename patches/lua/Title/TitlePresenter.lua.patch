@@ -127,7 +127,7 @@
 +		param.titleText = "MULTIPLAYER MODE"
 +		param.messageText = "Status: " .. self:ff7fsGetMpModeLabel()
 +			.. "\nRegion: " .. reg.code .. " - " .. reg.label
-+			.. "\nCloud Relay: " .. MyClass.FF7FS_CLOUD_URL
++			.. "\nCloud Relay: " .. MyClass.FF7FS_CLOUD_URL .. " (unencrypted HTTP during Alpha)"
 +			.. "\n\nONLINE: Global matchmaking + UDP 7777 relay (no port-forward)."
 +			.. "\nOFFLINE: Local solo / bot play on this device."
 +		param.popupLayoutType = Popup.FRAME_SIZE_TYPE_MEDIUM
@@ -162,7 +162,7 @@
 +			end
 +		end )
 +		param.cancelClickedHandler = handler( self, function()
-+			os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json"); os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/server_url_override.txt")
++			os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json"); os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/server_url_override.txt"); os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/host_lan.trigger")
 +			os.execute("mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs")
 +			self:ff7fsRefreshTitleMpStatus()
 +		end )
@@ -173,15 +173,15 @@
 +		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
 +		local status = self:ff7fsReadTrimmed( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_status.txt" ) or "Ready (pulls live server & mod updates from KazI4000/ff7fs-android main)."
 +		local param = {}
-+		param.titleText = "GITHUB LIVE UPDATE (MAIN)"
-+		param.messageText = "Last status: " .. status .. "\\n\\nTap UPDATE NOW to download & hot-reload the latest code from main."
++		param.titleText = "GITHUB RELEASE CHECK"
++		param.messageText = "Last status: " .. status .. "\\n\\nTap CHECK NOW to query the latest signed GitHub release (TLS verified). Install updates via FF7FS Android Setup."
 +		param.popupLayoutType = Popup.FRAME_SIZE_TYPE_MEDIUM
 +		param.buttonType = Popup.BUTTON_TYPE_OK_CANCEL
-+		param.okButtonText = "UPDATE NOW"
++		param.okButtonText = "CHECK NOW"
 +		param.cancelButtonText = "CLOSE"
 +		param.okClickedHandler = handler( self, function()
 +			local sf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_status.txt", "w" )
-+			if sf then sf:write( "Downloading from GitHub main...\\n" ); sf:close() end
++			if sf then sf:write( "Checking GitHub releases (TLS verified)...\\n" ); sf:close() end
 +			local tf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_main.trigger", "w" )
 +			if tf then tf:write( "1\\n" ); tf:close() end
 +		end )

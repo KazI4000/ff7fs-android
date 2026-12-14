@@ -362,7 +362,16 @@ static void *server_thread(void *arg) {
         return NULL;
     }
 
-    char *argv[] = {script, "--host", "0.0.0.0", "--http-port", SERVER_PORT, "--https-port", "0", NULL};
+    const char *bind_host = "127.0.0.1";
+    char host_flag[PATH_MAX], mp_mode_path[PATH_MAX], mp_mode[64] = "";
+    snprintf(host_flag, sizeof host_flag, "%s/ff7fs/host_lan.trigger", g_files);
+    snprintf(mp_mode_path, sizeof mp_mode_path, "%s/ff7fs/mp_mode.txt", g_files);
+    if (access(host_flag, F_OK) == 0 ||
+        (read_text(mp_mode_path, mp_mode, sizeof mp_mode) == 0 && strncmp(mp_mode, "host", 4) == 0)) {
+        bind_host = "0.0.0.0";
+    }
+    LOGI("starting local server on %s:%s", bind_host, SERVER_PORT);
+    char *argv[] = {script, "--host", (char *)bind_host, "--http-port", SERVER_PORT, "--https-port", "0", NULL};
     PyConfig config;
     init_isolated(&config);
     config.install_signal_handlers = 0;  // the process belongs to the game: leave its signals alone
