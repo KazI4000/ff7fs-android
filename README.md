@@ -20,7 +20,7 @@ Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) fo
   - **SOLO:** Offline local play on `127.0.0.1:18080`.
   - **HOST:** Displays your device's detected Wi-Fi LAN and Tailscale IPv4 URLs (`http:<your-ip>:18080`) so other phones can connect directly with zero PC required.
   - **JOIN:** Opens a native Android input dialog (supporting keyboard & clipboard paste) to enter a host phone's IP or URL.
-- **UPDATE:** Tap **UPDATE** on the Title screen and choose **UPDATE NOW** to download and hot-reload the latest server and mod updates directly from `KazI4000/ff7fs-android` (`main`) inside the game app.
+- **UPDATE:** Tap **UPDATE** on the Title screen and choose **CHECK NOW** to query the latest signed GitHub release (TLS verified) and install updates via **FF7FS Android Setup**.
 
 ## How to Play Offline (Solo)
 
