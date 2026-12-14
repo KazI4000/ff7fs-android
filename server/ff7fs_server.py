@@ -2715,7 +2715,13 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
 def _check_latest_github_release() -> tuple[bool, str]:
     import urllib.request
     api_url = "https://api.github.com/repos/KazI4000/ff7fs-android/releases/latest"
-    ctx = ssl.create_default_context()
+    _ca_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cacert.pem")
+    if os.path.isfile(_ca_file):
+        ctx = ssl.create_default_context(cafile=_ca_file)
+    elif os.path.isdir("/system/etc/security/cacerts"):
+        ctx = ssl.create_default_context(capath="/system/etc/security/cacerts")
+    else:
+        ctx = ssl.create_default_context()
     req = urllib.request.Request(
         api_url,
         headers={

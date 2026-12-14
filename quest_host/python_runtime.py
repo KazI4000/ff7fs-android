@@ -153,6 +153,9 @@ def python_base_members() -> tuple[dict[str, bytes], dict[str, bytes]]:
     for src in sorted((ROOT / "server").glob("*.py")):
         if src.name not in SERVER_SKIP:
             members[f"ff7fs/server/{src.name}"] = src.read_bytes()
+    ca_pem = ROOT / "server" / "cacert.pem"
+    if ca_pem.is_file():
+        members["ff7fs/server/cacert.pem"] = ca_pem.read_bytes()
     return members, libs
 
 

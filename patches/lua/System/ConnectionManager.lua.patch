@@ -3559,8 +3559,6 @@
 +	function MyClass:ff7fsLoadMpClientConfig()
 +		local paths = {
 +			"/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json",
-+			"/sdcard/Android/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json",
-+			"/sdcard/FF7FS/mp_client.json",
 +		}
 +		for _, p in ipairs( paths ) do
 +			local f = io.open( p, "r" )

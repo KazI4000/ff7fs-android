@@ -104,7 +104,7 @@
 +		local param = {}
 +		param.titleText = "HOST LAN / P2P SERVER"
 +		param.messageText = "Local server active on ports 18080 (HTTP) & 7777 (UDP)."
-+			.. "\n\nShare this URL with joining players (if you were previously in ONLINE/JOIN mode, restart the app once so the local server boots):\n" .. lanIp
++			.. "\n\nShare this URL with joining players (restart the game app once after switching to HOST so the local server opens LAN/Tailscale access on 0.0.0.0:18080):\n" .. lanIp
 +			.. "\n\nTap START on the title screen to enter your lobby."
 +		param.popupLayoutType = Popup.FRAME_SIZE_TYPE_MEDIUM
 +		param.buttonType = Popup.BUTTON_TYPE_OK
