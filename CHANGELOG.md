@@ -3,6 +3,14 @@
 All notable changes to **FF7FS Android** are documented in this file.
 
 
+## - 2026-12-14
+
+### Fixed
+- **TLS-Verified Release Update Checks:** Bundled Mozilla's CA root certificate store (`server/cacert.pem`) into the embedded Python server payload (with a fallback to `/system/etc/security/cacerts`) so in-game `/releases/latest` checks verify TLS cleanly on Android.
+- **HOST Mode Restart Notice:** Updated the in-game **HOST** popup message to clarify that the game app needs to be restarted once after switching to **HOST** so the local server opens LAN/Tailscale access on `0.0.0.0:18080`.
+- **App-Private Multiplayer Config:** Removed `/sdcard/FF7FS/mp_client.json` and `/sdcard/Android/data/...` fallback paths so `mp_client.json` is loaded exclusively from app-private storage.
+- **OBB Staging Fallback:** Added an app-private `staged_obb` fallback in **FF7FS Android Setup** when `/sdcard/Android/obb` is not directly writable.
+
 ## [FF7FS Android Setup v1.2.4](https://github.com/KazI4000/ff7fs-android/releases/tag/v1.2.4) — 2026-12-13
 
 ### What's Fixed in v1.2.4
