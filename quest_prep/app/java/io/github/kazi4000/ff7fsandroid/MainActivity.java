@@ -428,15 +428,25 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         }
     }
 
-    private static boolean obbWritable() {
-        if (!OBB_DIR.isDirectory() && !OBB_DIR.mkdirs()) return false;
-        File probe = new File(OBB_DIR, ".ff7fs_probe");
+    private static boolean canWriteDir(File dir) {
+        if (!dir.isDirectory() && !dir.mkdirs()) return false;
+        File probe = new File(dir, ".ff7fs_probe");
         try (FileOutputStream out = new FileOutputStream(probe)) {
             out.write(1);
         } catch (IOException e) {
             return false;
         }
         return probe.delete();
+    }
+
+    private File stagedObbDir() {
+        return new File(getFilesDir(), "staged_obb");
+    }
+
+    private boolean obbWritable() {
+        if (canWriteDir(OBB_DIR)) return true;
+        if (Environment.isExternalStorageManager() && canWriteDir(FF7FS_DIR)) return true;
+        return Environment.isExternalStorageManager() && canWriteDir(stagedObbDir());
     }
 
     private static boolean dlcCopied() {
@@ -830,7 +840,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
                     + "it: updating the game needs this key.");
         }
         List<String> args = new ArrayList<>(Arrays.asList("--apk", getApplicationInfo().sourceDir, "--zip",
-                zipFile.getPath(), "--obb", OBB_DIR.getPath()));
+                zipFile.getPath(), "--obb", (canWriteDir(OBB_DIR) ? OBB_DIR : stagedObbDir()).getPath()));
         if (fullInstall) args.add("--full");
         File preview = getExternalFilesDir("season-art");  // readable over USB, for checking the art
         if (preview != null) args.add("--preview-dir=" + preview.getPath());
@@ -862,12 +872,48 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         }
         log(String.format(Locale.US, "Built and signed in %.0f s", (System.nanoTime() - t0) / 1e9));
         progress(4, STAGES.length, "Installing: confirm in the dialog if Android asks");
+        File stagedObb = stagedObbDir();
         GameInstaller.install(this, signed, !fullInstall, this::log, intent -> ui.post(() -> startActivity(intent)),
                 ok -> {
                     PrepBridge.deleteTree(signedDir);
+                    if (ok && stagedObb.isDirectory()) {
+                        try {
+                            moveTree(stagedObb, OBB_DIR);
+                            PrepBridge.deleteTree(stagedObb);
+                        } catch (IOException e) {
+                            log("Warning: failed to move staged OBB files: " + e.getMessage());
+                        }
+                    }
                     finished(ok);
                 });
         return true;
+    }
+
+    private static void moveTree(File srcDir, File dstDir) throws IOException {
+        if (!dstDir.isDirectory() && !dstDir.mkdirs()) throw new IOException("mkdir " + dstDir);
+        File[] children = srcDir.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            File target = new File(dstDir, child.getName());
+            if (child.isDirectory()) {
+                moveTree(child, target);
+                //noinspection ResultOfMethodCallIgnored
+                child.delete();
+            } else {
+                if (target.exists()) //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                if (!child.renameTo(target)) {
+                    try (java.io.InputStream in = new java.io.FileInputStream(child);
+                         java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+                        byte[] buf = new byte[1024 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    //noinspection ResultOfMethodCallIgnored
+                    child.delete();
+                }
+            }
+        }
     }
 
     private void finished(boolean ok) {
