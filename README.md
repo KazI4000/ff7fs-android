@@ -22,6 +22,16 @@ Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) fo
   - **JOIN:** Opens a native Android input dialog (supporting keyboard & clipboard paste) to enter a host phone's IP or URL.
 - **UPDATE:** Tap **UPDATE** on the Title screen and choose **UPDATE NOW** to download and hot-reload the latest server and mod updates directly from `KazI4000/ff7fs-android` (`main`) inside the game app.
 
+## How to Play Offline (Solo)
+
+Everything needed to play solo runs locally on your Android device with **no internet connection required**:
+
+1. **Default Offline Start:** After building and installing the game via **FF7FS Android Setup**, launch **FINAL FANTASY VII THE FIRST SOLDIER**—it starts in **SOLO** mode by default using the embedded local server.
+2. **Switch Back from Multiplayer:** If you previously selected **HOST** or **JOIN**, either:
+   - Tap **MULTIPLAYER** -> **SOLO** on the in-game Title screen, **or**
+   - Open **FF7FS Android Setup**, select **Solo** under **Multiplayer Mode**, and tap **Open game**.
+3. **Enter the Lobby & Start a Match:** Tap the Title screen to enter the offline Lobby—all menus (Barracks, Shop, Collection, Chocobo Farm, Season Pass 1–5) and Battle Royale matches with native bots and bosses work completely offline, and your progression saves locally on the device.
+
 ## How to Use Multiplayer (Alpha)
 
 You can play together across Android devices on the **same Wi-Fi network (LAN)**, over **Tailscale**, or via the **public Oracle Cloud relay**:
