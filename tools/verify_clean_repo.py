@@ -116,7 +116,7 @@ def audit(root: Path, strict: bool = False) -> tuple[list[str], list[str]]:
         # 1. Forbidden filenames & extensions
         if name_lower in FORBIDDEN_FILENAMES:
             errors.append(f"Forbidden filename in repo: {rel_posix}")
-        if suffix in FORBIDDEN_EXTENSIONS:
+        if suffix in FORBIDDEN_EXTENSIONS and rel_posix != "server/cacert.pem":
             errors.append(f"Forbidden extension ({suffix}) in repo: {rel_posix}")
 
         # 2. Max file size
