@@ -171,19 +171,19 @@
 +
 +	function MyClass:ff7fsOpenUpdatePopup()
 +		if WindowManager.getInstance():isRunnning() or LoadingSystem.getInstance():isLoading() then return end
-+		local status = self:ff7fsReadTrimmed( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_status.txt" ) or "Ready (pulls live server & mod updates from KazI4000/ff7fs-android main)."
++		local status = self:ff7fsReadTrimmed( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_status.txt" ) or "Ready (checks signed GitHub releases over TLS)."
 +		local param = {}
 +		param.titleText = "GITHUB RELEASE CHECK"
-+		param.messageText = "Last status: " .. status .. "\\n\\nTap CHECK NOW to query the latest signed GitHub release (TLS verified). Install updates via FF7FS Android Setup."
++		param.messageText = "Last status: " .. status .. "\n\nTap CHECK NOW to query the latest signed GitHub release (TLS verified). Install updates via FF7FS Android Setup."
 +		param.popupLayoutType = Popup.FRAME_SIZE_TYPE_MEDIUM
 +		param.buttonType = Popup.BUTTON_TYPE_OK_CANCEL
 +		param.okButtonText = "CHECK NOW"
 +		param.cancelButtonText = "CLOSE"
 +		param.okClickedHandler = handler( self, function()
 +			local sf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_status.txt", "w" )
-+			if sf then sf:write( "Checking GitHub releases (TLS verified)...\\n" ); sf:close() end
++			if sf then sf:write( "Checking GitHub releases (TLS verified)...\n" ); sf:close() end
 +			local tf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/update_main.trigger", "w" )
-+			if tf then tf:write( "1\\n" ); tf:close() end
++			if tf then tf:write( "1\n" ); tf:close() end
 +		end )
 +		PopupUtility.showMessagePopupByParam( param )
 +	end
