@@ -1,0 +1,60 @@
+# Changelog
+
+All notable changes to **FF7FS Android** are documented in this file.
+
+
+## [FF7FS Android Setup v1.2.4](https://github.com/KazI4000/ff7fs-android/releases/tag/v1.2.4) — 2026-12-13
+
+### What's Fixed in v1.2.4
+- **In-game HOST IP display:** Migrated runtime IPC files from `/sdcard/FF7FS` to the app's private `files/ff7fs` directory so Android 11+ Scoped Storage no longer blocks reading `device_ips.txt` (replaces `http://<your-ip>:18080` with your device's detected LAN/Tailscale IP).
+- **In-game JOIN dialog:** Fixed `open_join_dialog.trigger` and `join_url.txt` IPC permissions so tapping **JOIN** on the title screen reliably opens the Android URL entry dialog.
+
+> **Note:** After updating the setup app, tap **Rebuild / Patch Game** once so the game APK receives the updated `libff7fs_host.so`, Lua patch, and `Ff7fsJoinDialog`.
+
+> **⚠️ Multiplayer Alpha Warning:** Phone-to-phone multiplayer (**HOST**, **JOIN**, and relay connections) is currently in **early alpha**. You will very likely run into bugs, connection drops, and desyncs while netcode is being stabilized.
+
+
+## [v1.2.3 - In-Game Join Host Dialog](https://github.com/KazI4000/ff7fs-android/releases/tag/v1.2.3) — 2026-12-13
+
+Fixes in-game JOIN button so tapping JOIN opens the native Host IP/URL entry dialog directly inside the game.
+
+
+## [v1.2.2 — Fix TitlePresenter Lua Patch Context for Clean v1.0.28 Rebuilds](https://github.com/KazI4000/ff7fs-android/releases/tag/v1.2.2) — 2026-12-13
+
+### Changes
+- **Lua Patch Fix**: Rebuilt `TitlePresenter.lua.patch` against clean vanilla v1.0.28 context lines so on-device game patching succeeds without context mismatch errors.
+- **Version Metadata**: Updated setup APK `versionName` to `1.2.2` (`versionCode` 6).
+
+> **Note**: No copyrighted game files, archives, or signing keys are included in this release.
+
+
+## [v1.2.1 — Fix GitHub Update Checker & App Version Metadata](https://github.com/KazI4000/ff7fs-android/releases/tag/v1.2.1) — 2026-12-13
+
+### Changes
+- **App Updates (GitHub)**: Fixed the malformed GitHub Releases API URL that prevented in-app update checks from resolving.
+- **Version Metadata**: Updated setup APK `versionName` to `1.2.1` (`versionCode` 5).
+
+> **Note**: No copyrighted game files, archives, or signing keys are included in this release.
+
+
+## [v1.2.0 — Documents/FF7FS Android Setup & Oracle Multiplayer Relay](https://github.com/KazI4000/ff7fs-android/releases/tag/v1.2.0) — 2026-12-13
+
+### Changes
+- **Android Setup App (`ff7fs-android-setup.apk`)**: Uses `Documents/FF7FS` by default (with automatic fallback to legacy `FF7FS/`) so files are accessible without root or hidden folder workarounds.
+- **Build Pipeline**: Fixed `Style.Step` nested class compilation under D8/R8 and supported `runtime/r8-8.7.18.jar`.
+- **Multiplayer & Oracle Relay**: Updated lobby/connection/title Lua patches, host bridge, and Oracle Cloud VM scripts.
+
+> **Note**: No copyrighted game files, archives, or signing keys are included in this release.
+
+
+## [v1.1.0 — In-Game Phone-to-Phone Multiplayer & Live GitHub Main Updater](https://github.com/KazI4000/ff7fs-android/releases/tag/v1.1.0) — 2026-12-12
+
+### What's New in v1.1.0
+- **In-Game Title Multiplayer Selector (MULTIPLAYER button):** Switch between **SOLO**, **HOST** (auto-displays your LAN & Tailscale IPv4), and **JOIN** (native Android input dialog with clipboard paste) right on the FF7FS Title screen.
+- **In-Game Live GitHub Updater (UPDATE button):** Pull and hot-reload server & mod updates directly from `KazI4000/ff7fs-android` (`main`) inside the main FF7FS game app.
+- **Setup App v1.1.0:** Includes phone-to-phone multiplayer config and GitHub release self-updater.
+
+
+## [FF7FS Android Setup v1.0.0](https://github.com/KazI4000/ff7fs-android/releases/tag/v1.0.0) — 2026-12-12
+
+Self-contained BYO Game Data Setup APK for flatscreen Android devices (arm64-v8a). Bring your own v1.0.28 backup; zero game files included.

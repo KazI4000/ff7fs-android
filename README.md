@@ -60,3 +60,7 @@ You can play together across Android devices on the **same Wi-Fi network (LAN)**
 - Disabled OpenXR/VR rendering, VR HUD hiding, and VR camera overrides (`patches/apk/patch_android.py`, `patches/lua/`).
 - Enabled standard third-person flatscreen camera, touch HUD, and Bluetooth/USB gamepad support (`settings.ini` defaults to `graphics_preset = high`).
 - Added a pure-Python Pillow fallback renderer in `mods/paks/build_season_art_pak.py` so Linux/Steam Deck builds work without Windows PowerShell.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) or the [Releases](https://github.com/KazI4000/ff7fs-android/releases) page for version history.
