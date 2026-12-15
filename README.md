@@ -32,6 +32,8 @@ Quick Install (On-Device BYO Game Data Setup APK)
 ## In-Game Title Screen Controls (v1.1.0+)
 
 > **⚠️ Multiplayer Alpha Warning:** Phone-to-phone multiplayer (**HOST**, **JOIN**, and relay connections) is currently in **early alpha**. You will very likely run into bugs, connection drops, and desyncs while netcode is being stabilized. Please report reproducible issues on the [Issues](https://github.com/KazI4000/ff7fs-android/issues) tab!
+>
+> **⚠ Extraction Mode Alpha Warning:** Solo PvE Extraction Mode (**PVE MODE**) is currently in **early alpha** and **has no objectives yet**—players are welcome to test it out and log any issues on the [GitHub Issues](https://github.com/KazI4000/ff7fs-android/issues) page!
 - **MULTIPLAYER:** Tap **MULTIPLAYER** on the Title screen (or check the active mode shown next to the version label) to switch between:
   - **SOLO:** Offline local play on `127.0.0.1:18080`.
   - **HOST:** Displays your device's detected Wi-Fi LAN and Tailscale IPv4 URLs (`http:<your-ip>:18080`) so other phones can connect directly with zero PC required.
