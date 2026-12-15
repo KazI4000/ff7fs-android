@@ -460,6 +460,12 @@ def _build_battle_player_data_json(player_id: int | None = None) -> str:
     tok = player_db.set_current_player(int(player_id)) if player_id is not None else None
     try:
         a = player_db.current_avatar()
+        state = player_db.load()
+        lobby._sync_lobby_chocobo()
+        farm = lobby._farm()
+        preset_chocobo = lobby._farm_chocobo(farm.get("preset")) or (farm["chocobos"][0] if farm.get("chocobos") else None)
+        weapon_skins = dict(state.get("weapon_skins") or {})
+        vehicle_skins = dict(state.get("vehicle_skins") or {})
     finally:
         if tok is not None:
             player_db.reset_current_player(tok)
@@ -469,10 +475,52 @@ def _build_battle_player_data_json(player_id: int | None = None) -> str:
         row = next(c for c in lobby.CATALOG["facial_colors"] if c["id"] == color_id and c["part"] == part)
         return dict(zip(("red", "green", "blue"), row["rgb"]))
 
-    # Apply the same legacy-save color/contour fallback as the customization screen.
     contours = next((p["contours"] for p in lobby.CATALOG["facial_presets"]
                      if p["parts"] == "Face" and p["item"] == a["face"] and p["contours"]), [])
     contour = a["contour"] if not contours or a["contour"] in contours else contours[0]
+
+    equipped_weapon_skins = []
+    seen_skins = set()
+    for w in lobby.CATALOG.get("weapons", []):
+        sid = weapon_skins.get(str(w["id"]), w.get("default_skin", 0))
+        if sid and int(sid) > 0 and int(sid) not in seen_skins:
+            seen_skins.add(int(sid))
+            equipped_weapon_skins.append({"skin_id": int(sid)})
+    for sid in weapon_skins.values():
+        if sid and int(sid) > 0 and int(sid) not in seen_skins:
+            seen_skins.add(int(sid))
+            equipped_weapon_skins.append({"skin_id": int(sid)})
+
+    chocobo_payload = None
+    if preset_chocobo:
+        c_stats = preset_chocobo.get("stats") or {}
+        c_color_id = int(preset_chocobo.get("color", 1))
+        c_rgb = {"red": 0.0, "green": 0.0, "blue": 0.0}
+        for crow in lobby.CATALOG.get("chocobo_colors", []):
+            if crow.get("id") == c_color_id and "rgb" in crow:
+                c_rgb = dict(zip(("red", "green", "blue"), crow["rgb"]))
+                break
+        c_abilities = [
+            int(aid) for aid in (preset_chocobo.get("ability_1", 0), preset_chocobo.get("ability_2", 0))
+            if aid and int(aid) > 0
+        ]
+        chocobo_payload = {
+            "name": str(preset_chocobo.get("name", "Chocobo")),
+            "color_id": c_color_id,
+            "appearance": int(preset_chocobo.get("appearance", 1)),
+            "avatar": [
+                int(preset_chocobo[k]) for k in ("harness", "saddle", "barding")
+                if preset_chocobo.get(k) and int(preset_chocobo[k]) > 0
+            ],
+            "speed": int(c_stats.get("speed", 10)),
+            "stamina": int(c_stats.get("stamina", 10)),
+            "health": int(c_stats.get("health", 10)),
+            "attack_damage": int(c_stats.get("attack_damage", 10)),
+            "jump_power": int(c_stats.get("jump_power", 10)),
+            "ability_ids": c_abilities,
+            **c_rgb,
+        }
+
     payload = {
         "character": {
             "avatar": [a[key] for key in ("head", "hair", "body", "back_bling", "head_attachment", "facial_attachment")
@@ -488,8 +536,13 @@ def _build_battle_player_data_json(player_id: int | None = None) -> str:
                 },
             },
         },
+        "weapon": {"skin": equipped_weapon_skins},
         "voice": {"preset_id": a["voice_preset"], "item_ids": []},
     }
+    if chocobo_payload is not None:
+        payload["chocobo"] = chocobo_payload
+    if vehicle_skins:
+        payload["vehicle"] = {"skin": [{"skin_id": int(v)} for v in vehicle_skins.values() if v and int(v) > 0]}
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 

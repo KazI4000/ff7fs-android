@@ -2000,7 +2000,15 @@ def chocobo_preset(req):
         _farm()["preset"] = req.get("chocobo_id")
         _sync_lobby_chocobo()
         player_db.save()
-    return {"chocobo_id": _farm()["preset"]}
+    c = _farm_chocobo(_farm()["preset"]) or {}
+    return {
+        "chocobo_id": _farm()["preset"],
+        "harness_item_id": c.get("harness", 0),
+        "saddle_item_id": c.get("saddle", 0),
+        "barding_item_id": c.get("barding", 0),
+        "chocobo_color_id": c.get("color", 1),
+        "appearance": c.get("appearance", 1),
+    }
 
 
 @route("/chocobo/rename")
@@ -2020,8 +2028,13 @@ def chocobo_equip(req):
             c[key] = req.get(key + "_item_id", c[key])
         _sync_lobby_chocobo()
         player_db.save()
-    return {"chocobo_ids": [c["id"]] if c else [], "harness_item_ids": [c["harness"]] if c else [],
-            "saddle_item_ids": [c["saddle"]] if c else [], "barding_item_ids": [c["barding"]] if c else []}
+    return {
+        "preset_chocobo_id": _farm()["preset"],
+        "chocobo_ids": [c["id"]] if c else [],
+        "harness_item_ids": [c["harness"]] if c else [],
+        "saddle_item_ids": [c["saddle"]] if c else [],
+        "barding_item_ids": [c["barding"]] if c else [],
+    }
 
 
 @route("/chocobo/extend")
