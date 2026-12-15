@@ -166,6 +166,8 @@ def patched_libue4(xapk: Path) -> bytes:
     sys.path.insert(0, str(ROOT / "patches" / "binary"))
     from patch_libue4 import patch_bytes  # shared with emulador-pc-git
     data = patch_bytes(bytearray(read_libue4_from_xapk(xapk)))
+    from patch_libue4_android import patch_android_triggers
+    patch_android_triggers(data)
     return bytes(data)
 
 
