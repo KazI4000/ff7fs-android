@@ -19,11 +19,15 @@ Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) fo
 - **No copyrighted game files, OBBs, DLC paks, or keys are included.** You must supply your own backup of v1.0.28.
 - Licensed under **GPL-3.0**.
 
-## Quick Install (On-Device BYO Game Data Setup APK)
-1. Download **`ff7fs-android-setup.apk`** from the **Releases** page and install it on your Android device (`Android 10+`, `arm64-v8a`).
-2. Copy your own v1.0.28 backup (`ff7fs-1.0.28-dlc.zip` containing `ff7fs-1.0.28.xapk` and `PersistentDownloadDir/`, or a 64-bit `.npbk` backup) into the `Documents/FF7FS/` folder on your device storage.
-3. Open **FF7FS Android Setup**, grant storage and app-install permissions, and tap **Build and install the game**.
-4. Once finished, launch **FF7: The First Soldier** from your app drawer—the embedded local Python server runs inside the app process with no PC required.
+Quick Install (On-Device BYO Game Data Setup APK)
+
+1. Download ff7fs-android-setup.apk from the Releases page and install it on your Android device (Android 10+, arm64-v8a).
+2. Place your own v1.0.28 backup inside Documents/FF7FS/ on your device storage (legacy FF7FS/ is also detected automatically):
+	• ff7fs-1.0.28-dlc.zip containing ff7fs-1.0.28.xapk and PersistentDownloadDir/ (the 35 DLC paks), or
+	• a 64-bit NoxPlayer backup (.npbk or extracted *-disk2.vmdk).
+3. Open FF7FS Android Setup, grant All Files Access and Install Unknown Apps permissions (the app will restart once after granting permissions), and tap Build and install the game.
+	• Note: The first build takes a few minutes and saves a signing key (ff7fs-game-key.p12) in your FF7FS folder—keep this file if you want to update the game in-place later without losing save data.
+4. Once finished, launch FINAL FANTASY VII THE FIRST SOLDIER from your app drawer. The embedded Python server starts automatically inside the app with no PC required (the very first launch takes ~10–15 seconds longer while it unpacks the local server).
 
 ## In-Game Title Screen Controls (v1.1.0+)
 
