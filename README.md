@@ -36,6 +36,8 @@ Quick Install (On-Device BYO Game Data Setup APK)
   - **SOLO:** Offline local play on `127.0.0.1:18080`.
   - **HOST:** Displays your device's detected Wi-Fi LAN and Tailscale IPv4 URLs (`http:<your-ip>:18080`) so other phones can connect directly with zero PC required.
   - **JOIN:** Opens a native Android input dialog (supporting keyboard & clipboard paste) to enter a host phone's IP or URL.
+- **PVE MODE / SOLO BR (Early Alpha):** Tap **PVE MODE** on the Title screen to test Solo PvE Extraction.
+  - **⚠ Early Alpha Notice:** Extraction Mode is currently in **early alpha** and **has no objectives yet**—players are welcome to visit and log any issues on the [GitHub Issues](https://github.com) page.
 - **UPDATE:** Tap **UPDATE** on the Title screen and choose **CHECK NOW** to query the latest signed GitHub release (TLS verified) and install updates via **FF7FS Android Setup**.
 
 ## How to Play Offline (Solo)
