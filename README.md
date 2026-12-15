@@ -1,7 +1,16 @@
 # FF7: The First Soldier — Offline Preservation for Android
 
-> **AI Assistance Disclosure:** AI tools were used during the development of this project (including code generation, reverse-engineering analysis, and documentation). If you prefer not to use AI-assisted software, please take note before downloading or contributing.
-> 
+> **AI Assistance Disclosure:** AI tools were used during the development of this project (including code generation, reverse-engineering analysis, and documentation). If you prefer not to use AI-assisted software, please take note before downloading or contributing.> 
+
+
+Anti-Piracy Stance & Open Letter to Square Enix & the Community
+
+I do not support piracy. This repository contains zero copyrighted game files, archives, assets, or decryption keys—users must supply their own legitimate backup of v1.0.28 (verify_clean_repo.py strictly enforces a clean repository). To those who have decried this project as piracy or overstepping the mark, I hope you take the time to look at the code and see that I have provided nothing here that harms Square Enix. As a longtime fan who owns most of their Final Fantasy VII catalog on Steam, I hold nothing but respect for their work and wish them the utmost success in the future.
+
+A message to Square Enix, should you ever pay attention to this project:
+It has been years since Final Fantasy VII: The First Soldier was shut down, and I have waited patiently for you to do something—anything—with the tremendous hard work your teams poured into this game and its community. Over the last few years, I have watched a thriving, passionate community slowly lose hope and become a shadow of its former self. This preservation project is my gift to them, and it would never have been possible without the dedication and groundwork of others in the community (including the foundational work by p3maker).
+
+I implore Square Enix to work with us. You have a ready, talented, and deeply motivated community willing to do whatever it takes to help make this game a success again.
 
 Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) for **flatscreen Android devices** (`arm64-v8a`), adapted from [p3maker/ff7fs-vr](https://github.com/p3maker/ff7fs-vr).
 
