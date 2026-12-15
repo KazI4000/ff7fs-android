@@ -13,7 +13,7 @@ All notable changes to **FF7FS Android** are documented in this file.
 ### Metadata
 - **Version Metadata:** Updated setup APK `versionName` to `1.2.6` (`versionCode` 10).
 
-> **⚠ Solo PvE Extraction Mode (Early Alpha):** Extraction Mode is currently in **early alpha** and **has no objectives yet**—players are welcome to test it out and log any bugs or feedback on the [GitHub Issues](https://github.com) page.
+> **⚠ Solo PvE Extraction Mode (Early Alpha):** Extraction Mode is currently in **early alpha** and **has no objectives yet**—players are welcome to test it out and log any bugs or feedback on the [GitHub Issues](https://github.com/KazI4000/ff7fs-android/issues) page.
 
 > **Note:** After updating the setup app, tap **Build and install the game** once so `libUE4.so` and the Lua patches are refreshed on your device.
 
