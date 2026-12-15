@@ -3,7 +3,7 @@
 All notable changes to **FF7FS Android** are documented in this file.
 
 
-## [FF7FS Android Setup v1.2.6](https://github.com) — 2026-12-15
+## [FF7FS Android Setup v1.2.6](https://github.comKazI4000/ff7fs-android/releases/tag/v1.2.6) — 2026-12-15
 
 ### Added
 - **Universal Android Controller Trigger Support (`patch_libue4_android.py`):** Enabled digital `Gamepad_LeftTrigger` and `Gamepad_RightTrigger` threshold events across all Android controllers (NOPing the hardcoded Xbox/SteelSeries `bTriggersUseThreshold` guards at `0x3e02784` and `0x3e027e4`) alongside `AXIS_BRAKE` (`23`) -> `AXIS_LTRIGGER` (`17`) and `AXIS_GAS` (`22`) -> `AXIS_RTRIGGER` (`18`) remapping so L2/R2 work out of the box on Google Stadia, DualSense, 8BitDo, and Steam Deck / Steam Virtual Gamepad.
@@ -15,7 +15,7 @@ All notable changes to **FF7FS Android** are documented in this file.
 
 > **Note:** After updating the setup app, tap **Build and install the game** once so `libUE4.so` and the Lua patches are refreshed on your device.
 
-## [FF7FS Android Setup v1.2.5](https://github.com) — 2026-12-14
+## [FF7FS Android Setup v1.2.5](https://github.comKazI4000/ff7fs-android/releases/tag/v1.2.5) — 2026-12-14
 
 ### Fixed
 - **TLS-Verified Release Update Checks:** Bundled Mozilla's CA root certificate store (`server/cacert.pem`) into the embedded Python server payload (with a fallback to `/system/etc/security/cacerts`) so in-game `/releases/latest` checks verify TLS cleanly on Android.
