@@ -1,6 +1,6 @@
 --- a/Title/TitlePresenter.lua
 +++ b/Title/TitlePresenter.lua
-@@ -9,14 +9,202 @@
+@@ -9,14 +9,219 @@
  	-----------------------------------------------------
  	-- ctor
  	-----------------------------------------------------
@@ -55,6 +55,12 @@
 +		end
 +	end
 +
++	function MyClass:ff7fsIsPveMode()
++		local f = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/pve_mode.flag", "r" )
++		if f then f:close(); return true end
++		return false
++	end
++
 +	function MyClass:ff7fsGetMpModeLabel()
 +		local cfg = self:ff7fsReadMpConfig()
 +		local reg = self:ff7fsGetSelectedRegion()
@@ -64,7 +70,10 @@
 +			end
 +			return "CUSTOM [" .. reg.code .. "] (" .. cfg.server_url .. ")"
 +		end
-+		return "OFFLINE (127.0.0.1:18080)"
++		if self:ff7fsIsPveMode() then
++			return "PVE EXTRACTION (127.0.0.1:18080)"
++		end
++		return "OFFLINE SOLO BR (127.0.0.1:18080)"
 +	end
 +
 +	function MyClass:ff7fsRefreshTitleMpStatus()
@@ -79,6 +88,7 @@
 +		os.execute( "mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs" )
 +		os.remove( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json" )
 +		os.remove( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/server_url_override.txt" )
++		os.remove( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/pve_mode.flag" )
 +		local hf = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/host_lan.trigger", "w" )
 +		if hf then hf:write( "1\n" ); hf:close() end
 +		local hostBtn = self._titleView:getUIRef( "newsButton" )
@@ -125,16 +135,16 @@
 +		local reg = self:ff7fsGetSelectedRegion()
 +		local param = {}
 +		param.titleText = "MULTIPLAYER MODE"
++		local isPve = self:ff7fsIsPveMode()
 +		param.messageText = "Status: " .. self:ff7fsGetMpModeLabel()
 +			.. "\nRegion: " .. reg.code .. " - " .. reg.label
-+			.. "\nCloud Relay: " .. MyClass.FF7FS_CLOUD_URL .. " (unencrypted HTTP during Alpha)"
-+			.. "\n\nONLINE: Global matchmaking + UDP 7777 relay (no port-forward)."
-+			.. "\nOFFLINE: Local solo / bot play on this device."
++			.. "\n\nONLINE: Global matchmaking + UDP 7777 relay."
++			.. "\nPVE / OFFLINE: Tap below to toggle Solo Extraction PvE vs Standard Solo BR."
 +		param.popupLayoutType = Popup.FRAME_SIZE_TYPE_MEDIUM
 +		param.buttonType = Popup.BUTTON_TYPE_OK_CANCEL_OTHER
 +		param.okButtonText = "ONLINE"
 +		param.otherButtonText = "REGION: " .. reg.code
-+		param.cancelButtonText = "OFFLINE"
++		param.cancelButtonText = isPve and "SOLO BR" or "PVE MODE"
 +		param.okClickedHandler = handler( self, function()
 +			os.execute( "mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs" )
 +			os.execute("mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs")
@@ -144,6 +154,7 @@
 +				region = curReg.code,
 +				region_id = curReg.id,
 +			} )
++			os.remove( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/pve_mode.flag" )
 +			local f = io.open( "/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json", "w" )
 +			if f then f:write( payload .. "\n" ); f:close() end; local ov=io.open("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/server_url_override.txt","w"); if ov then ov:write(MyClass.FF7FS_CLOUD_URL.."\n"); ov:close() end
 +			self:ff7fsRefreshTitleMpStatus()
@@ -164,6 +175,12 @@
 +		param.cancelClickedHandler = handler( self, function()
 +			os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/mp_client.json"); os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/server_url_override.txt"); os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/host_lan.trigger")
 +			os.execute("mkdir -p /data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs")
++			if self:ff7fsIsPveMode() then
++				os.remove("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/pve_mode.flag")
++			else
++				local pf = io.open("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/pve_mode.flag", "w")
++				if pf then pf:write("1\n"); pf:close() end
++			end
 +			self:ff7fsRefreshTitleMpStatus()
 +		end )
 +		PopupUtility.showMessagePopupByParam( param )

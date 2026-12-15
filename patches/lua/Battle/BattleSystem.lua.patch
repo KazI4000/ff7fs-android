@@ -18,7 +18,7 @@
  
  		self._scene = scene
  
-@@ -86,12 +92,33 @@
+@@ -86,12 +92,36 @@
  
  		self._tickHandler = handler( self,self.tick )
  		TickFrameManager.getInstance():registerTickFunc( Define.TickFramePriority.SCENE, self._tickHandler )
@@ -41,6 +41,9 @@
 +
 +		-- [FF7FS local preservation] Release optional LayaDirector inputs on match exit
 +		if Global.LayaDirector ~= nil then pcall( Global.LayaDirector.disposeBattle, self ) end
++		if Global.ExtractionDirector ~= nil then pcall( Global.ExtractionDirector.disposeBattle, self ) end
++		self._ff7fsBaseYawScale = nil
++		self._ff7fsBasePitchScale = nil
 +		-- [FF7FS local preservation] Ensure VR UI Cursor Mode, B-button hook, First-Person & Comfort Spectator camera are cleaned up when leaving Battle
 +		pcall( self.ff7fsCleanupVrBButtonHook, self )
 +		pcall( self.ff7fsCleanupVrUiCursorMode, self )
@@ -52,7 +55,7 @@
  
  		self._announceFunction = nil
  		self._battleEventFunction = nil
-@@ -133,8 +160,1424 @@
+@@ -133,8 +163,1464 @@
  	-----------------------------------------------------
  	-- tick
  	-----------------------------------------------------
@@ -82,6 +85,41 @@
 +		if not self._ff7fsVrUiCursorOn and not self._ff7fsWasFullScreen2D then
 +			-- disabled on flatscreen: ff7fsApplyVrFixedHudVisibility
 +		end
++
++		-- [FF7FS local preservation] Scale PlayerController yaw/pitch input by ads_sensitivity while in ADS (flatscreen + VR)
++		pcall( function()
++			local pc = UEDataStore.getPlayerController()
++			if isValid( pc ) and pc.InputYawScale ~= nil and pc.InputPitchScale ~= nil then
++				if self._ff7fsBaseYawScale == nil then
++					self._ff7fsBaseYawScale = pc.InputYawScale
++					self._ff7fsBasePitchScale = pc.InputPitchScale
++				end
++				local inAdsNow = false
++				local ps = UEDataStore.getPlayerState()
++				local curP = ( ps ~= nil ) and ps:GetCurrentCharacter() or nil
++				if isValid( curP ) then
++					if curP.IsOnADSView ~= nil and curP:IsOnADSView( true ) == true then
++						inAdsNow = true
++					elseif curP.bIsAim == true then
++						inAdsNow = true
++					end
++				end
++				local us = Global.UserSettings or select( 2, pcall( require, "System/UserSettings" ) )
++				local camMult = ( type( us ) == "table" and us.get ~= nil ) and ( tonumber( us.get( "controls", "camera_sensitivity", 1.0 ) ) or 1.0 ) or 1.0
++				local adsMult = ( type( us ) == "table" and us.get ~= nil ) and ( tonumber( us.get( "controls", "ads_sensitivity", 1.5 ) ) or 1.5 ) or 1.5
++				local mult = inAdsNow and adsMult or camMult
++				pc.InputYawScale = self._ff7fsBaseYawScale * mult
++				pc.InputPitchScale = self._ff7fsBasePitchScale * mult
++				if self._ff7fsPrevAdsSensState ~= inAdsNow then
++					self._ff7fsPrevAdsSensState = inAdsNow
++					local lc = self._ff7fsAdsSensLogCount or 0
++					if lc < 8 and ff7fsLog then
++						self._ff7fsAdsSensLogCount = lc + 1
++						pcall( ff7fsLog, string.format( "[ADS_SENS] inAds=%s mult=%.2f yaw=%.3f pitch=%.3f", tostring( inAdsNow ), mult, pc.InputYawScale, pc.InputPitchScale ) )
++					end
++				end
++			end
++		end )
 +
 +		-- [FF7FS local preservation] Signal gun ADS/scope zoom to libff7fs_openxr.so AND apply instantaneous 72 Hz
 +		-- direct left-controller aim rotation (0 ms stick lag even on 4x/8x sniper scopes, works in both 1P & 3P VR!)
@@ -161,6 +199,10 @@
 +		local layaMod = Global.LayaDirector or select( 2, pcall( require, "System/LayaDirector" ) )
 +		if type( layaMod ) == "table" and layaMod.isEnabled ~= nil and layaMod.isEnabled() then
 +			pcall( layaMod.tickBattle, self, dt, false )
++		end
++		local extMod = Global.ExtractionDirector or select( 2, pcall( require, "System/ExtractionDirector" ) )
++		if type( extMod ) == "table" and extMod.isEnabled ~= nil and extMod.isEnabled() then
++			pcall( extMod.tickBattle, self, dt )
 +		end
 +
 +		-- [FF7FS local preservation] Enforce VR Comfort Spectator 3P Camera AFTER Laya tick (72 Hz) so the
@@ -753,6 +795,7 @@
 +		pcall( function()
 +			if player.IsOnADSView ~= nil then inAds = ( player:IsOnADSView( true ) == true ) end
 +		end )
++
 +		if inAds then
 +			-- Restore base mesh yaw & full opacity while aiming down sights, and reset yaw lock history
 +			self._ff7fsVrPrevCtrlYaw = nil
@@ -1478,7 +1521,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -197,6 +1640,108 @@
+@@ -197,6 +1683,109 @@
  		end
  
  		self._scene._battlePlayerDataStore:setTeamRank( event.Value )
@@ -1496,7 +1539,8 @@
 +		local mode = tonumber( self._battleDataStore._battleMode ) or 0
 +		-- Skip Training (3), TutorialBasic (5), Sightseeing (10, 11), and uninitialized (0).
 +		-- TutorialMatch (4, MidgarSlum_Tutorial) awards post-battle result & marks tutorial_match_completed.
-+		if mode == 0 or mode == 3 or mode == 5 or mode == 10 or mode == 11 then
++		local isPve = Global.ExtractionDirector ~= nil and Global.ExtractionDirector.isEnabled ~= nil and Global.ExtractionDirector.isEnabled()
++		if mode == 0 or ( mode == 3 and not isPve ) or mode == 5 or mode == 10 or mode == 11 then
 +			return
 +		end
 +		local aliveSec = math.max( 0, math.floor( os.clock() - ( self._ff7fsMatchStartTime or os.clock() ) ) )
@@ -1587,7 +1631,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -760,6 +2305,289 @@
+@@ -760,6 +2349,289 @@
  	end
  
  	-----------------------------------------------------
@@ -1877,7 +1921,7 @@
  	-- onAnnounceRoundStart
  	-----------------------------------------------------
  	function MyClass:onAnnounceRoundStart( event )
-@@ -770,6 +2598,8 @@
+@@ -770,6 +2642,8 @@
  		end
  
  		local round				= math.floor( event.Value )
@@ -1886,7 +1930,7 @@
  		local playerCount		= math.floor( event.Value2 )
  		local isLastBattle		= math.floor( event.Value3 ) > 0
  		local isForceProceeded	= math.floor( event.Value4 ) > 0
-@@ -1132,4 +2962,860 @@
+@@ -1132,4 +3006,860 @@
  		end
  	end
  

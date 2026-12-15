@@ -240,6 +240,11 @@ def _cancel_queue_entry(pid: int) -> bool:
     return True
 
 
+def _is_pve_mode() -> bool:
+    """True when the user selected PVE on the Title screen (pve_mode.flag in files/ff7fs/)."""
+    return os.path.isfile(os.path.join(PROJECT_ROOT, "pve_mode.flag"))
+
+
 def _resolve_match_map_and_opts(
     mode_id: int,
     sel_map_id: int,
@@ -278,6 +283,14 @@ def _resolve_match_map_and_opts(
         max_players = int(cfg.get("br_max_players", default_br))
     if override_fill_bot is not None:
         fill_bot = 1 if override_fill_bot else 0
+    if _is_pve_mode() and not is_multiplayer and mode_id in (1, 2, 6, 8, 9, 10, 11, 12):
+        # [FF7FS PvE Extraction] Solo PvE session: combat ruleset (bm_id=2),
+        # 4 total slots (1 human + 3 bots) so BR rounds & Extra Mission bosses stay active without storm-kill on load.
+        bm_id = 2
+        join_type = 1
+        max_players = 4
+        fill_bot = 1
+        print(f"         [PVE MODE] Launching solo PvE Extraction match on {target_map} (map_id={map_id}, max_players=4)", flush=True)
 
     wait_sec = int(cfg.get("matching_wait_seconds", 30)) if is_multiplayer else 3
 
