@@ -3,6 +3,13 @@
 All notable changes to **FF7FS Android** are documented in this file.
 
 
+## [Unreleased] — 2026-12-15
+
+### Fixed
+- **Lobby & Barracks Chocobo Visibility (`server/lobby.py`):** Updated `/chocobo/preset` to return `harness_item_id`, `saddle_item_id`, `barding_item_id`, `chocobo_color_id`, and `appearance` (preventing `LobbyModel.lua` from clearing `partyChocoboInfo` when `colorId` is missing), and updated `/chocobo/equip` to return `preset_chocobo_id`.
+- **In-Match Chocobo Gear, Color & Stats (`server/ff7fs_server.py`):** Serialized the active preset Chocobo profile (`name`, `color_id`, `appearance`, `avatar` gear list, stats, `ability_ids`, and RGB values) into the `"chocobo"` object inside `join.player_data` (`libUE4.so` @ `0x5f3385c`), preventing matches from falling back to a default Chocobo.
+- **In-Match Weapon & Vehicle Skins (`server/ff7fs_server.py`):** Serialized equipped melee/ranged weapon skins under `"weapon": {"skin": [...]}` and vehicle skins under `"vehicle": {"skin": [...]}` inside `join.player_data` (`libUE4.so` @ `0x5f33450`), fixing missing cosmetics such as the Warrior's Buster Sword.
+
 ## [FF7FS Android Setup v1.2.6](https://github.comKazI4000/ff7fs-android/releases/tag/v1.2.6) — 2026-12-15
 
 ### Added
