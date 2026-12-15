@@ -28,6 +28,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -99,6 +100,8 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     private TextView hintView, stageTitle, stageDetail, logView, mpStatusView;
     private Button mpSoloBtn, mpHostBtn, mpJoinBtn, updateBtn;
     private TextView updateStatusView;
+    private TextView adsSensLabel;
+    private SeekBar adsSensSeek;
     private String latestTag, latestApkUrl;
     private LinearLayout progressCard, logCard;
     private ProgressBar progressBar;
@@ -198,6 +201,53 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         mpRow.addView(mpJoinBtn, btnLp);
         mpCard.addView(mpRow, style.spaced(12));
         column.addView(mpCard, style.spaced(18));
+
+        LinearLayout sensCard = style.card(this);
+        TextView sensTitle = style.text(this, 16, Style.TEXT, Style.BOLD);
+        sensTitle.setText("Controls & Sensitivity");
+        sensCard.addView(sensTitle);
+
+        LinearLayout sensHeader = new LinearLayout(this);
+        sensHeader.setOrientation(LinearLayout.HORIZONTAL);
+        sensHeader.setGravity(Gravity.CENTER_VERTICAL);
+        adsSensLabel = style.text(this, 13.5f, Style.MUTED, Typeface.DEFAULT);
+        adsSensLabel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button adsResetBtn = style.button(this, "Reset", false);
+        adsResetBtn.setPadding(style.dp(12), style.dp(4), style.dp(12), style.dp(4));
+        sensHeader.addView(adsSensLabel);
+        sensHeader.addView(adsResetBtn);
+        sensCard.addView(sensHeader, style.spaced(8));
+
+        adsSensSeek = new SeekBar(this);
+        adsSensSeek.setMax(55); // 0.25x .. 3.00x in 0.05x steps (25 = 1.50x)
+        adsSensSeek.setProgressTintList(ColorStateList.valueOf(Style.ACCENT));
+        adsSensSeek.setThumbTintList(ColorStateList.valueOf(Style.ACCENT));
+        adsSensSeek.setProgressBackgroundTintList(ColorStateList.valueOf(Style.DISABLED));
+        sensCard.addView(adsSensSeek, style.spaced(6));
+
+        TextView sensHint = style.text(this, 12, Style.MUTED, Typeface.DEFAULT);
+        sensHint.setText("Scales aim-down-sights & scope turn speed (saved to Documents/FF7FS/settings.ini; rebuild game once to apply).");
+        sensCard.addView(sensHint, style.spaced(4));
+        column.addView(sensCard, style.spaced(18));
+
+        adsSensSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                float val = 0.25f + (progress * 0.05f);
+                updateAdsSensLabel(val);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                float val = 0.25f + (bar.getProgress() * 0.05f);
+                saveAdsSensitivity(val);
+            }
+        });
+        adsResetBtn.setOnClickListener(v -> {
+            adsSensSeek.setProgress(25);
+            saveAdsSensitivity(1.50f);
+        });
+        loadAdsSensitivity();
 
         LinearLayout updCard = style.card(this);
         TextView updTitle = style.text(this, 16, Style.TEXT, Style.BOLD);
@@ -303,6 +353,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     @Override
     protected void onResume() {
         super.onResume();
+        loadAdsSensitivity();
         refresh();
     }
 
@@ -961,5 +1012,92 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     public void error(String traceback) {
         Log.e(TAG, traceback);
         ui.post(() -> showDetails(true));
+    }
+    private void updateAdsSensLabel(float val) {
+        if (adsSensLabel != null) {
+            adsSensLabel.setText(String.format(Locale.US, "ADS Sensitivity: %.2fx", val));
+        }
+    }
+
+    private File activeSettingsFile() {
+        File primary = new File(FF7FS_DIR, "settings.ini");
+        if (primary.isFile()) return primary;
+        File legacy = new File(LEGACY_FF7FS_DIR, "settings.ini");
+        if (legacy.isFile()) return legacy;
+        return primary;
+    }
+
+    private void loadAdsSensitivity() {
+        float val = 1.50f;
+        try {
+            File f = activeSettingsFile();
+            if (f.isFile()) {
+                String content = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+                for (String line : content.split("\\r?\\n")) {
+                    String t = line.trim();
+                    if (t.startsWith("ads_sensitivity")) {
+                        int eq = t.indexOf('=');
+                        if (eq > 0) {
+                            String raw = t.substring(eq + 1).replaceAll("\\s+[#;].*$", "").trim();
+                            val = Float.parseFloat(raw);
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        val = Math.max(0.25f, Math.min(3.00f, val));
+        int prog = Math.round((val - 0.25f) / 0.05f);
+        if (adsSensSeek != null) adsSensSeek.setProgress(prog);
+        updateAdsSensLabel(0.25f + prog * 0.05f);
+    }
+
+    private void saveAdsSensitivity(float val) {
+        val = Math.max(0.25f, Math.min(3.00f, val));
+        updateAdsSensLabel(val);
+        if (!Environment.isExternalStorageManager()) {
+            log("Grant file access first to save ADS sensitivity to Documents/FF7FS/settings.ini.");
+            return;
+        }
+        try {
+            FF7FS_DIR.mkdirs();
+            File target = new File(FF7FS_DIR, "settings.ini");
+            String content = "";
+            if (target.isFile()) {
+                content = new String(Files.readAllBytes(target.toPath()), StandardCharsets.UTF_8);
+            } else {
+                try (InputStream in = getAssets().open("prep/settings.ini")) {
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                    content = bos.toString("UTF-8");
+                } catch (IOException ignored) {
+                    content = "[Controls]\nmouse_sensitivity = 1.0\ncamera_sensitivity = 1.0\nads_sensitivity = 1.50\ninvert_y = false\n";
+                }
+            }
+            String formatted = String.format(Locale.US, "ads_sensitivity = %.2f", val);
+            java.util.regex.Pattern adsPat = java.util.regex.Pattern.compile(
+                    "^[ \\t]*ads_sensitivity[ \\t]*=[^\\r\\n]*", java.util.regex.Pattern.MULTILINE);
+            java.util.regex.Pattern ctrlPat = java.util.regex.Pattern.compile(
+                    "^([ \\t]*\\[Controls\\][ \\t]*)\\r?$", java.util.regex.Pattern.MULTILINE);
+            if (adsPat.matcher(content).find()) {
+                content = adsPat.matcher(content).replaceFirst(
+                        java.util.regex.Matcher.quoteReplacement(formatted));
+            } else if (ctrlPat.matcher(content).find()) {
+                content = ctrlPat.matcher(content).replaceFirst(
+                        "$1\n" + java.util.regex.Matcher.quoteReplacement(formatted));
+            } else {
+                content = content + (content.endsWith("\n") || content.isEmpty() ? "" : "\n")
+                        + "[Controls]\n" + formatted + "\n";
+            }
+            try (FileOutputStream out = new FileOutputStream(target)) {
+                out.write(content.getBytes(StandardCharsets.UTF_8));
+            }
+            log(String.format(Locale.US, "Saved %s to %s", formatted, target.getPath()));
+        } catch (Exception e) {
+            log("Failed to save ADS sensitivity: " + e.getMessage());
+        }
     }
 }

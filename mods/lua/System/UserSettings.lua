@@ -50,6 +50,8 @@ local DEFAULTS = {
 	},
 	controls = {
 		mouse_sensitivity = 1.0,
+                camera_sensitivity = 1.0,
+                ads_sensitivity = 1.5,
 		invert_y = false,
 	},
 	emulator = {
