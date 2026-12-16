@@ -477,8 +477,10 @@ def _build_battle_player_data_json(player_id: int | None = None) -> str:
             player_db.reset_current_player(tok)
 
     def color(field, part):
-        color_id = lobby._valid_color(a[field], part)
-        row = next(c for c in lobby.CATALOG["facial_colors"] if c["id"] == color_id and c["part"] == part)
+        color_id = lobby._valid_color(a.get(field, 1), part)
+        row = next((c for c in lobby.CATALOG.get("facial_colors", []) if c.get("id") == color_id and c.get("part") == part), None)
+        if row is None:
+            return {"red": 1.0, "green": 1.0, "blue": 1.0}
         return dict(zip(("red", "green", "blue"), row["rgb"]))
 
     contours = next((p["contours"] for p in lobby.CATALOG["facial_presets"]

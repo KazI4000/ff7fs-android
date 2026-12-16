@@ -494,6 +494,8 @@ def _valid_color(color_id, part):
     """Saved ids outside the part's range (old saves used 1 everywhere) fall back to its first color;
     the customization screen looks every color up in its part's list."""
     ids = _facial_colors(part)
+    if not ids:
+        return int(color_id or 1)
     return color_id if color_id in ids else ids[0]
 
 
