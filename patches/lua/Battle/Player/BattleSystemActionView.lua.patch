@@ -251,16 +251,16 @@
 +				sl:SetSize( FVector2D( ww, wh ) ); sl:SetPosition( FVector2D( wx, wy ) )
 +			end
 +		end
-+		local bw, bh, by = 490.0, 50.0, 62.0
++		local bw, bh, by = 260.0, 28.0, 44.0
 +		if whiteTex ~= nil then
 +			local bg = ExImage(); bg:SetBrushFromTexture( whiteTex, false ); bg:SetColorAndOpacity( FLinearColor( 0.04, 0.07, 0.12, 0.86 ) ); bg:SetVisibility( ESlateVisibility.HitTestInvisible ); put( bg, 0.0, by, bw, bh )
 +			local bdr = ExImage(); bdr:SetBrushFromTexture( whiteTex, false ); bdr:SetColorAndOpacity( FLinearColor( 0.18, 0.88, 0.96, 0.92 ) ); bdr:SetVisibility( ESlateVisibility.HitTestInvisible ); put( bdr, 0.0, by, bw, 2.0 )
 +			self._ff7fsPveBorder = bdr
 +		end
 +		local l1 = ExTextBlock(); if fontAsset ~= nil then pcall( l1.SetFontDataAsset, l1, fontAsset ) end
-+		l1:SetText( "PVE EXTRACTION MODE" ); pcall( l1.SetColorAndOpacity, l1, FSlateColor( FLinearColor( 0.98, 0.95, 0.72, 1.0 ) ) ); l1:SetVisibility( ESlateVisibility.HitTestInvisible ); put( l1, 0.0, by + 5.0, bw - 20.0, 20.0 )
++		l1:SetText( "PVE EXTRACTION MODE" ); pcall( l1.SetColorAndOpacity, l1, FSlateColor( FLinearColor( 0.98, 0.95, 0.72, 1.0 ) ) ); l1:SetVisibility( ESlateVisibility.HitTestInvisible ); put( l1, 0.0, by + 2.0, bw - 10.0, 12.0 )
 +		local l2 = ExTextBlock(); if fontAsset ~= nil then pcall( l2.SetFontDataAsset, l2, fontAsset ) end
-+		l2:SetText( "Deploy to Sector - Contract activates on landing" ); pcall( l2.SetColorAndOpacity, l2, FSlateColor( FLinearColor( 0.32, 0.96, 0.98, 1.0 ) ) ); l2:SetVisibility( ESlateVisibility.HitTestInvisible ); put( l2, 0.0, by + 26.0, bw - 20.0, 20.0 )
++		l2:SetText( "Deploy to Sector - Contract activates on landing" ); pcall( l2.SetColorAndOpacity, l2, FSlateColor( FLinearColor( 0.32, 0.96, 0.98, 1.0 ) ) ); l2:SetVisibility( ESlateVisibility.HitTestInvisible ); put( l2, 0.0, by + 14.0, bw - 10.0, 12.0 )
 +		if pveMod.registerHud ~= nil then pveMod.registerHud( l1, l2, self._ff7fsPveBorder ) end
 +	end
 +

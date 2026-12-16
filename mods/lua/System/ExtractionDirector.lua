@@ -1,61 +1,47 @@
 local M = {}
-local PVE_FLAG_PATH = "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/pve_mode.flag"
-function M.isEnabled() local f = io.open(PVE_FLAG_PATH, "r"); if f then f:close(); return true end; return false end
-local function logPve(msg) if ff7fsLog then ff7fsLog("[PVE_EXTRACT] " .. tostring(msg)) end end
-local DIRS = {"E","SE","S","SW","W","NW","N","NE"}
-local function compassDir(dx, dy) local idx = (math.floor((math.atan(dy, dx) + math.pi/8) / (math.pi/4)) % 8) + 1; return DIRS[idx] or "N" end
-local function turnHint(dx, dy, yawDeg)
-	if yawDeg == nil then return "" end
-	local targetDeg = math.deg(math.atan(dy, dx))
-	local diff = ((targetDeg - yawDeg + 540.0) % 360.0) - 180.0
-	local ad = math.floor(math.abs(diff) + 0.5)
-	if ad <= 15 then return "  [ ^ STRAIGHT AHEAD ^ ]"
-	elseif diff > 0 then return string.format("  [ TURN RIGHT >> %d deg ]", ad)
-	else return string.format("  [ << TURN LEFT %d deg ]", ad) end
+function M.isEnabled() local f = io.open("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/pve_mode.flag", "r"); if f then f:close(); return true end; return false end
+local function dir8(dx, dy) return ({"E","NE","N","NW","W","SW","S","SE"})[math.floor((((math.deg(math.atan(dy,dx))+360)%360+22.5)%360)/45)+1] or "N" end
+local function turn(dx, dy, y) if not y then return "" end; local d = ((math.deg(math.atan(dy,dx))-y+540)%360)-180; local a = math.floor(math.abs(d)+0.5); return a<=15 and " [^]" or (d>0 and string.format(" [>>%d]",a) or string.format(" [<<%d]",a)) end
+function M.registerHud(t1, t2, bdr) M._l1, M._l2, M._bdr = t1, t2, bdr end
+local function hud(a, b, c) pcall(function() if isValid(M._l1) then M._l1:SetText(a) end; if isValid(M._l2) then M._l2:SetText(b) end; if c and isValid(M._bdr) then M._bdr:SetColorAndOpacity(c) end end) end
+function M.resetState() M._t, M._air, M._land, M._bTry, M._bNext, M._amb, M._done, M._hvt, M._boss, M._killHvt, M._ext, M._bk, M._mk, M._pm, M._smp, M._et, M._nh, M._zx, M._zy = 0, false, false, 0, 0, false, false, nil, false, false, false, nil, 0, nil, 0, 0, 0, 0, 0 end
+local function alive(a) if not isValid(a) or a.bHidden then return false end; local d = false; pcall(function() if (a.IsDead and a:IsDead()) or (a.GetHp and a:GetHp()<=0) then d = true end end); return not d end
+local function boss(id) local ok = false; pcall(function() local gm = GameplayStatics.GetGameMode(UEDataStore.getWorldContext()); gm:GetBattleRule():DebugForceStartExtraMission(id, 0.0); ok = true end); return ok end
+local function scanHvt(ps, pl, loc)
+	local mc, bb, bd = 0, nil, nil
+	pcall(function() local ml = ps.MonstersInBattle; for i=0,(ml and ml:Num() or 0)-1 do local m = ml:Get(i); if alive(m) then local l = m:K2_GetActorLocation(); if l then mc=mc+1; local d=math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if not bd or d<bd then bb,bd=m,d end end end end end)
+	if M._pm and mc < M._pm then M._mk = M._mk + (M._pm - mc) end; M._pm = mc
+	if bb then M._hvt, M._boss = bb, true elseif M._hvt and not alive(M._hvt) then M._killHvt, M._hvt = true, nil end
+	if not M._hvt and not M._killHvt then
+		pcall(function() local arr = GameplayStatics.GetAllActorsOfClass(UEDataStore.getWorldContext(), StPlayerCharacter.StaticClass(), {}); local bd2; for i=1,#(arr or {}) do local c=arr[i]; if c~=pl and alive(c) then local l=c:K2_GetActorLocation(); if l then local d=math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if d>1500 and (not bd2 or d<bd2) then M._hvt,M._boss,bd2=c,false,d end end end end end)
+	end
+	if alive(M._hvt) then local l = M._hvt:K2_GetActorLocation(); if l then local dx, dy = l.X-loc.X, l.Y-loc.Y; return math.floor(math.sqrt(dx*dx+dy*dy)/100), dir8(dx,dy) end end
 end
-function M.registerHud(t1, t2, bdr) M._hudLine1, M._hudLine2, M._hudBorder = t1, t2, bdr end
-local function setHud(l1, l2, col)
-	pcall(function()
-		if isValid(M._hudLine1) then M._hudLine1:SetText(tostring(l1)) end
-		if isValid(M._hudLine2) then M._hudLine2:SetText(tostring(l2)) end
-		if col and isValid(M._hudBorder) then M._hudBorder:SetColorAndOpacity(col) end
-	end)
-end
-function M.resetState() M._elapsed, M._sawAirborne, M._landed, M._r1BossStarted, M._r2BossStarted, M._ambushTriggered, M._primaryDone, M._hvtSeenAlive, M._hvtEliminated, M._extracted = 0, false, false, false, false, false, false, false, false, false; M._baseKills, M._monsterKills, M._prevMobCount, M._samples, M._extractTimer, M._extractDuration, M._nextHudTick, M._ezX, M._ezY, M._ezRadius = nil, 0, nil, 0, 0, 45.0, 0, 0.0, 0.0, 3500.0 end
-local function pickZone(loc) local px, py = (loc and loc.X) or 0, (loc and loc.Y) or 0; local seed = math.floor(math.abs(px)+math.abs(py)+os.clock()*1000); local ang, dist = ((seed%360)/180)*math.pi, 25000+(seed%7000); M._ezX = math.max(-45000, math.min(45000, px+math.cos(ang)*dist)); M._ezY = math.max(-45000, math.min(45000, py+math.sin(ang)*dist)) end
-local function triggerBoss(id, lbl) local w = UEDataStore.getWorldContext(); local gm = GameplayStatics and GameplayStatics.GetGameMode and GameplayStatics.GetGameMode(w) or nil; local rule = (isValid(gm) and gm.GetBattleRule) and gm:GetBattleRule() or nil; if not isValid(rule) or not rule.DebugForceStartExtraMission then return false end; local ok = pcall(function() rule:DebugForceStartExtraMission(id, 0.0) end); logPve("ExtraMission "..lbl.." ok="..tostring(ok)); return ok end
-local function scanMobs(ps, loc) local nm, nd, cnt = nil, "N", 0; pcall(function() local ml = ps.MonstersInBattle; if not ml then return end; for i=0, (ml.Num and ml:Num() or 0)-1 do local m = ml:Get(i); if isValid(m) and not m.bHidden then local l = m:K2_GetActorLocation(); if l then cnt=cnt+1; local dx, dy = (l.X or 0)-(loc.X or 0), (l.Y or 0)-(loc.Y or 0); local d = math.floor(math.sqrt(dx*dx+dy*dy)/100); if not nm or d<nm then nm, nd = d, compassDir(dx, dy) end end end end end); return cnt, nm, nd end
-local function syncRun(bs) if not bs then return end; bs._ff7fsPveSamples = M._samples or 0; bs._ff7fsPveHvtCleared = M._hvtEliminated and 1 or 0; bs._ff7fsActiveMatchEvent = M._primaryDone and string.format("pve_m2_s%d_hvt%d", M._samples or 0, M._hvtEliminated and 1 or 0) or "pve_m2_incomplete" end
 function M.tickBattle(bs, dt)
-	if not M.isEnabled() then return end; if M._elapsed == nil then M.resetState() end; M._elapsed = M._elapsed + (dt or 0)
+	if not M.isEnabled() then return end; if not M._t then M.resetState() end; M._t = M._t + (dt or 0)
 	local ps = UEDataStore and UEDataStore.getPlayerState and UEDataStore.getPlayerState() or nil; if not isValid(ps) then return end
-	local st = ps:GetPlayerBattleState(); local gs = UEDataStore and UEDataStore.getGameState and UEDataStore.getGameState() or nil; local okR, rnd = pcall(function() return gs:GetBattleRound() end); rnd = (okR and tonumber(rnd)) or 0
-	if st == EStPlayerBattleState.Dead then if M._landed and not M._extracted and not bs._ff7fsResultSaved and rnd >= 2 then M._extracted = true; M._samples = 0; syncRun(bs); setHud("EXTRACTION FAILED (KIA)", "All unbanked Mako Samples forfeited!", FLinearColor(0.95,0.22,0.22,0.95)); pcall(bs.ff7fsSaveBattleResultSnapshot, bs, "pve_wipe", 2) end; return end
-	if EStPlayerBattleState ~= nil and st ~= EStPlayerBattleState.Battle then setHud("PVE EXTRACTION MODE", "Deploy to Sector - Contract activates on landing"); return end
-	local pl = ps:GetCurrentCharacter(); if not isValid(pl) then return end; local loc = pl:K2_GetActorLocation(); if not loc then return end
-	if not M._landed then local mv = pl.CharacterMovement; if isValid(mv) and mv.IsMovingOnGround then if not mv:IsMovingOnGround() then M._sawAirborne = true; setHud("AIRBORNE - INFILTRATING SECTOR", "Land to lock Sector Extraction Beacon & Contract") elseif M._sawAirborne or M._elapsed > 15 then M._landed = true; pickZone(loc) end elseif M._elapsed > 15 then M._landed = true; pickZone(loc) end; if not M._landed then return end end
-	if not M._r1BossStarted and rnd >= 1 then if triggerBoss(2, "CLOUD SHADOW") then M._r1BossStarted = true end elseif not M._r2BossStarted and rnd >= 2 then if triggerBoss(1, "GUARD SCORPION") then M._r2BossStarted = true end end
-	local mc, nm, nd = scanMobs(ps, loc); if mc > 0 then M._hvtSeenAlive = true elseif M._hvtSeenAlive and not M._hvtEliminated and (M._r1BossStarted or M._r2BossStarted) then M._hvtEliminated = true end
-	if M._prevMobCount and mc < M._prevMobCount then M._monsterKills = M._monsterKills + (M._prevMobCount - mc) end; M._prevMobCount = mc
-	local pk = 0; pcall(function() if bs and bs._battlePlayerDataStore then pk = tonumber(bs._battlePlayerDataStore._killCount) or 0 end end); if M._baseKills == nil then M._baseKills = pk end
-	local rk = math.max(0, pk - M._baseKills) + M._monsterKills; M._samples = 1 + (M._hvtEliminated and 2 or 0) + math.floor(rk / 2)
-	if not M._primaryDone and (M._hvtEliminated or rk >= 4) then M._primaryDone = true end; syncRun(bs)
-	local dx, dy = M._ezX-(loc.X or 0), M._ezY-(loc.Y or 0); local dCm = math.sqrt(dx*dx+dy*dy); local dM, dir = math.floor(dCm/100), compassDir(dx, dy)
-	local yaw = nil; pcall(function() local pc = UEDataStore.getPlayerController(); if isValid(pc) then local r = pc:GetControlRotation(); yaw = r and r.Yaw or nil end; if yaw == nil then local r = pl:K2_GetActorRotation(); yaw = r and r.Yaw or nil end end)
-	local th = turnHint(dx, dy, yaw)
-	if not M._primaryDone then
-		if M._elapsed >= M._nextHudTick then M._nextHudTick = M._elapsed + 0.2; local mi = nm and string.format(" | HVT %dm %s", nm, nd) or ""; setHud(string.format("CONTRACT: HVT OR %d/4 HOSTILES  |  %d SAMPLES", math.min(4, rk), M._samples), string.format("BEACON LOCKED: %dm %s%s%s", dM, dir, th, mi), FLinearColor(0.95,0.68,0.18,0.92)) end; return
+	local st, gs = ps:GetPlayerBattleState(), UEDataStore.getGameState(); local okR, rnd = pcall(function() return gs:GetBattleRound() end); rnd = (okR and tonumber(rnd)) or 0
+	if st == EStPlayerBattleState.Dead then if M._land and not M._ext and not bs._ff7fsResultSaved and rnd>=2 then M._ext=true; M._smp=0; hud("KIA - FAILED","Samples lost",FLinearColor(0.95,0.22,0.22,0.95)); pcall(bs.ff7fsSaveBattleResultSnapshot,bs,"pve_wipe",2) end; return end
+	if EStPlayerBattleState and st ~= EStPlayerBattleState.Battle then hud("PVE EXTRACTION","Land to start"); return end
+	local pl = ps:GetCurrentCharacter(); local loc = isValid(pl) and pl:K2_GetActorLocation() or nil; if not loc then return end
+	if not M._land then
+		local mv = pl.CharacterMovement; if isValid(mv) and mv.IsMovingOnGround and not mv:IsMovingOnGround() then M._air=true; hud("INFILTRATING","Land to lock EZ"); return end
+		if M._air or M._t>15 then M._land, M._bNext = true, M._t+6; local s = math.floor(math.abs(loc.X)+math.abs(loc.Y)+os.clock()*1000); local a, d = ((s%360)/180)*math.pi, 25000+(s%7000); M._zx, M._zy = math.max(-45000,math.min(45000,loc.X+math.cos(a)*d)), math.max(-45000,math.min(45000,loc.Y+math.sin(a)*d)) else return end
 	end
-	if dCm <= M._ezRadius and not M._extracted then
-		M._extractTimer = M._extractTimer + (dt or 0); local rem = math.max(0, math.ceil(M._extractDuration - M._extractTimer))
-		if not M._ambushTriggered and rem <= 25 then M._ambushTriggered = true; triggerBoss(2, "EXTRACTION AMBUSH") end
-		if M._elapsed >= M._nextHudTick then M._nextHudTick = M._elapsed + 0.2; setHud(string.format("%sEXTRACTING: %ds  |  %d SAMPLES", M._ambushTriggered and "AMBUSH! " or "", rem, M._samples), "HOLD INSIDE THE 35m EXTRACTION ZONE!", M._ambushTriggered and FLinearColor(0.96,0.28,0.22,0.95) or FLinearColor(0.16,0.92,0.72,0.95)) end
-		if M._extractTimer >= M._extractDuration then M._extracted = true; syncRun(bs); setHud(string.format("EXTRACTION COMPLETE! (+%d SAMPLES)", M._samples), "Returning to Shinra HQ with recovered rewards...", FLinearColor(0.20,0.98,0.55,1.0)); pcall(bs.ff7fsSaveBattleResultSnapshot, bs, "pve_extracted", 1); pcall(function() if bs._scene and bs._scene.requestReturnLobby then bs._scene:requestReturnLobby() end end) end
+	if not M._boss and M._bTry<3 and rnd>=1 and M._t>=M._bNext then M._bTry=M._bTry+1; M._bNext=M._t+25; boss(({2,1,3})[M._bTry] or 2) end
+	local hd, hdir = scanHvt(ps, pl, loc); local pk = 0; pcall(function() pk = tonumber(bs._battlePlayerDataStore._killCount) or 0 end); if not M._bk then M._bk = pk end
+	local rk = math.max(0, pk-M._bk) + M._mk; M._smp = 1 + (M._killHvt and 2 or 0) + math.floor(rk/2); if not M._done and (M._killHvt or rk>=4) then M._done = true end
+	bs._ff7fsPveSamples, bs._ff7fsPveHvtCleared, bs._ff7fsActiveMatchEvent = M._smp, M._killHvt and 1 or 0, M._done and string.format("pve_m2_s%d_hvt%d",M._smp,M._killHvt and 1 or 0) or "pve_m2_incomplete"
+	local dx, dy = M._zx-loc.X, M._zy-loc.Y; local dCm = math.sqrt(dx*dx+dy*dy); local dM, dir = math.floor(dCm/100), dir8(dx,dy); local yaw; pcall(function() yaw = UEDataStore.getPlayerController():GetControlRotation().Yaw end); local th = turn(dx,dy,yaw)
+	if not M._done then if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("HVT OR %d/4 | %d SMPL",math.min(4,rk),M._smp), string.format("EZ %dm %s%s%s",dM,dir,th,hd and string.format(" | HVT %dm %s",hd,hdir) or ""), FLinearColor(0.95,0.68,0.18,0.92)) end; return end
+	if dCm <= 3500 and not M._ext then
+		M._et = M._et + (dt or 0); local rem = math.max(0, math.ceil(45 - M._et)); if not M._amb and rem<=25 then M._amb=true; boss(2) end
+		if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("%sEXT %ds | %d SMPL",M._amb and "AMBUSH! " or "",rem,M._smp),"HOLD 35m ZONE",M._amb and FLinearColor(0.96,0.28,0.22,0.95) or FLinearColor(0.16,0.92,0.72,0.95)) end
+		if M._et>=45 then M._ext=true; hud(string.format("EXTRACTED! +%d SMPL",M._smp),"Returning to HQ...",FLinearColor(0.20,0.98,0.55,1.0)); pcall(bs.ff7fsSaveBattleResultSnapshot,bs,"pve_extracted",1); pcall(function() bs._scene:requestReturnLobby() end) end
 	else
-		if M._extractTimer > 0 and not M._extracted then M._extractTimer = 0 end
-		if M._elapsed >= M._nextHudTick then M._nextHudTick = M._elapsed + 0.2; setHud(string.format("BEACON UNLOCKED  |  %d SAMPLES (MOVE TO ZONE)", M._samples), string.format("EXTRACT BEACON: %dm %s%s", dM, dir, th), FLinearColor(0.18,0.88,0.96,0.95)) end
+		if M._et>0 and not M._ext then M._et=0 end; if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("EZ OPEN | %d SMPL",M._smp), string.format("EZ %dm %s%s",dM,dir,th), FLinearColor(0.18,0.88,0.96,0.95)) end
 	end
 end
-function M.disposeBattle() M._elapsed, M._hudLine1, M._hudLine2, M._hudBorder = nil, nil, nil, nil end
+function M.disposeBattle() M._t, M._l1, M._l2, M._bdr, M._hvt = nil, nil, nil, nil, nil end
 Global.ExtractionDirector = M
 return M
