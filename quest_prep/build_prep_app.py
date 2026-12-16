@@ -186,15 +186,15 @@ def branding() -> tuple[bytes, bytes]:
                     if subprocess.run(cmd, capture_output=True).returncode == 0 and out.is_file():
                         return out.read_bytes()
             if shutil.which("ffmpeg"):
-                vf = (f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
-                      f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x121C2A" if pad else f"scale={w}:{h}")
+                vf = (f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                      f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x121C2A" if pad else f"scale={w}:{h}:flags=lanczos")
                 cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_path), "-vf", vf, "-frames:v", "1", str(out)]
                 if subprocess.run(cmd, capture_output=True).returncode == 0 and out.is_file():
                     return out.read_bytes()
         return None
 
-    icon_bytes = _convert_png(icon_src, 192, 192, pad=False)
-    banner_bytes = _convert_png(banner_src, 320, 180, pad=True)
+    icon_bytes = _convert_png(icon_src, 512, 512, pad=False)
+    banner_bytes = _convert_png(banner_src, 1280, 420, pad=True)
     if icon_bytes and banner_bytes:
         return icon_bytes, banner_bytes
 
@@ -203,7 +203,7 @@ def branding() -> tuple[bytes, bytes]:
         raw = (b"\x00" + bytes((18, 28, 42, 255)) * w) * h
         ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
         return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
-    return icon_bytes or _png(192, 192), banner_bytes or _png(320, 180)
+    return icon_bytes or _png(512, 512), banner_bytes or _png(1280, 420)
 
 def _tar(members: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
