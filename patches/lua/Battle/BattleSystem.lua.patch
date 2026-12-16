@@ -1930,7 +1930,7 @@
  		local playerCount		= math.floor( event.Value2 )
  		local isLastBattle		= math.floor( event.Value3 ) > 0
  		local isForceProceeded	= math.floor( event.Value4 ) > 0
-@@ -1132,4 +3006,860 @@
+@@ -1132,4 +3006,875 @@
  		end
  	end
  
@@ -2149,9 +2149,9 @@
 +		end
 +		if kind == "box" then
 +			if string.find( ls, "crashboxgroupl", 1, true ) or string.find( ls, "crashboxl", 1, true ) then
-+				return 96.0
++				return 34.0
 +			elseif string.find( ls, "crashboxgroupm", 1, true ) or string.find( ls, "crashboxm", 1, true ) then
-+				return 64.0
++				return 38.0
 +			elseif string.find( ls, "crashboxgroups", 1, true ) or string.find( ls, "crashboxs", 1, true ) then
 +				return 32.0
 +			elseif string.find( ls, "stashbox", 1, true ) then
@@ -2400,9 +2400,24 @@
 +											end )
 +											if ign ~= nil then
 +												local bottomOffset = ff7fsGetLootBottomOffset( a, entry.kind, key )
-+												local probeUp = math.max( 110.0, bottomOffset + 50.0 )
++												local okFoot, hasFoot, footRes = pcall(
++												        CommonUtility.useLineTraceSingle,
++												        FVector( loc.X, loc.Y, loc.Z + 12.0 ),
++												        FVector( loc.X, loc.Y, loc.Z - ( bottomOffset + 20.0 ) ),
++												        objTypes, ign, false
++												)
++												local alreadyGrounded = false
++												if okFoot and hasFoot == true and footRes ~= nil and footRes.bStartPenetrating ~= true and footRes.ImpactPoint ~= nil and footRes.ImpactPoint.Z ~= nil then
++												        if ( footRes.ImpactPoint.Z + bottomOffset ) <= ( loc.Z + 3.0 ) then
++												                alreadyGrounded = true
++												        end
++												end
++												if alreadyGrounded then
++												        self._ff7fsSnapDone[ key ] = true
++												else
++												local probeUp = ( bottomOffset >= 64.0 ) and 10.0 or ( bottomOffset + 35.0 )
 +												local startZ = loc.Z + probeUp
-+												local endZ = loc.Z - 260.0
++												local endZ = loc.Z - ( bottomOffset + 80.0 )
 +
 +												local okT, isHit, hitRes = pcall(
 +													CommonUtility.useLineTraceSingle,
@@ -2422,7 +2437,7 @@
 +													end )
 +												end
 +												if startPen then
-+													local hiStartZ = loc.Z + 260.0
++													local hiStartZ = ( bottomOffset >= 64.0 ) and ( loc.Z + 20.0 ) or ( loc.Z + bottomOffset + 55.0 )
 +													local okT2, isHit2, hitRes2 = pcall(
 +														CommonUtility.useLineTraceSingle,
 +														FVector( loc.X, loc.Y, hiStartZ ),
@@ -2457,7 +2472,7 @@
 +														local floorZ = hitRes.ImpactPoint.Z
 +														local targetZ = floorZ + bottomOffset
 +														local buried = targetZ - loc.Z
-+														if buried > 4.0 and buried < 240.0 then
++														if buried > 3.0 and buried < ( bottomOffset + 45.0 ) then
 +															local mobChanged = false
 +															local okMove, moved = pcall( a.K2_SetActorLocation, a, FVector( loc.X, loc.Y, targetZ ), false, FHitResult(), true )
 +															local okPost, postLoc = pcall( a.K2_GetActorLocation, a )
@@ -2511,6 +2526,7 @@
 +													end
 +												else
 +													self._ff7fsSnapRetryAt[ key ] = clock + 3.0
++												end
 +												end
 +											end
 +										end

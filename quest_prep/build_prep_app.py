@@ -148,29 +148,28 @@ def launcher_icon_png(size: int = 192, ss: int = 4) -> bytes:
             + chunk(b"IEND", b""))
 
 
-def branding() -> tuple[bytes, bytes | None]:
-    """(launcher icon PNG, header banner JPEG or None), from FF7FS_PREP_ICON / FF7FS_PREP_BANNER."""
-    default_icon = ROOT / "docs" / "images" / "icon.png"
-    default_banner = ROOT / "docs" / "images" / "logo.png"
-    icon_path = os.environ.get("FF7FS_PREP_ICON") or (str(default_icon) if default_icon.is_file() else None)
-    banner_path = os.environ.get("FF7FS_PREP_BANNER") or (str(default_banner) if default_banner.is_file() else None)
-    icon, banner = None, None
-    if icon_path or banner_path:
-        from PIL import Image
-        if icon_path:
-            with Image.open(icon_path) as im:
-                out = io.BytesIO()
-                im.convert("RGBA").resize((192, 192), Image.LANCZOS).save(out, "PNG", optimize=True)
-                icon = out.getvalue()
-        if banner_path:
-            with Image.open(banner_path) as im:
-                width = min(1200, im.width)
-                out = io.BytesIO()
-                im.convert("RGB").resize((width, round(im.height * width / im.width)), Image.LANCZOS).save(
-                    out, "JPEG", quality=88, optimize=True)
-                banner = out.getvalue()
-        print(f"[build_prep_app] Branding: icon {icon_path or 'drawn'}, banner {banner_path or 'none'}", flush=True)
-    return icon or launcher_icon_png(), banner
+def branding() -> tuple[bytes, bytes]:
+    import os
+    icon_env = os.environ.get("FF7FS_PREP_ICON", "")
+    banner_env = os.environ.get("FF7FS_PREP_BANNER", "")
+    if icon_env and banner_env and Path(icon_env).is_file() and Path(banner_env).is_file():
+        return Path(icon_env).read_bytes(), Path(banner_env).read_bytes()
+    try:
+        from PIL import Image, ImageDraw
+        icon = Image.new("RGBA", (192, 192), (18, 28, 42, 255))
+        banner = Image.new("RGBA", (320, 180), (18, 28, 42, 255))
+        import io
+        b1, b2 = io.BytesIO(), io.BytesIO()
+        icon.save(b1, "PNG")
+        banner.save(b2, "PNG")
+        return b1.getvalue(), b2.getvalue()
+    except ImportError:
+        import struct, zlib
+        def _png(w: int, h: int) -> bytes:
+            raw = (b"\x00" + bytes((18, 28, 42, 255)) * w) * h
+            ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+            return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
+        return _png(192, 192), _png(320, 180)
 
 
 def _tar(members: dict[str, bytes]) -> bytes:
