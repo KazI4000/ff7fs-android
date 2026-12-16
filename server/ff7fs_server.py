@@ -505,7 +505,7 @@ def _build_battle_player_data_json(player_id: int | None = None) -> str:
         c_color_id = int(preset_chocobo.get("color", 1))
         c_rgb = {"red": 0.0, "green": 0.0, "blue": 0.0}
         for crow in lobby.CATALOG.get("chocobo_colors", []):
-            if crow.get("id") == c_color_id and "rgb" in crow:
+            if isinstance(crow, dict) and crow.get("id") == c_color_id and "rgb" in crow:
                 c_rgb = dict(zip(("red", "green", "blue"), crow["rgb"]))
                 break
         c_abilities = [
