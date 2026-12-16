@@ -43,6 +43,7 @@
 +		if not okBot then
 +			pcall( ff7fsLog, "[BattleHudBotToggle] ERR: " .. tostring( errBot ) )
 +		end
++		pcall( self.ff7fsCreatePveHudOverlay, self )
 +
  		self:preserveZOrder( Define.ZOrderLevel.BATTLE_SYSTEM_VIEW )
  	end
