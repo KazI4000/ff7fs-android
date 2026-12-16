@@ -10,8 +10,8 @@ local function turnHint(dx, dy, yawDeg)
 	local diff = ((targetDeg - yawDeg + 540.0) % 360.0) - 180.0
 	local ad = math.floor(math.abs(diff) + 0.5)
 	if ad <= 15 then return "  [ ^ STRAIGHT AHEAD ^ ]"
-	elseif diff > 0 then return string.format("  [ TURN RIGHT >> %d° ]", ad)
-	else return string.format("  [ << TURN LEFT %d° ]", ad) end
+	elseif diff > 0 then return string.format("  [ TURN RIGHT >> %d deg ]", ad)
+	else return string.format("  [ << TURN LEFT %d deg ]", ad) end
 end
 function M.registerHud(t1, t2, bdr) M._hudLine1, M._hudLine2, M._hudBorder = t1, t2, bdr end
 local function setHud(l1, l2, col)
@@ -31,9 +31,9 @@ function M.tickBattle(bs, dt)
 	local ps = UEDataStore and UEDataStore.getPlayerState and UEDataStore.getPlayerState() or nil; if not isValid(ps) then return end
 	local st = ps:GetPlayerBattleState(); local gs = UEDataStore and UEDataStore.getGameState and UEDataStore.getGameState() or nil; local okR, rnd = pcall(function() return gs:GetBattleRound() end); rnd = (okR and tonumber(rnd)) or 0
 	if st == EStPlayerBattleState.Dead then if M._landed and not M._extracted and not bs._ff7fsResultSaved and rnd >= 2 then M._extracted = true; M._samples = 0; syncRun(bs); setHud("EXTRACTION FAILED (KIA)", "All unbanked Mako Samples forfeited!", FLinearColor(0.95,0.22,0.22,0.95)); pcall(bs.ff7fsSaveBattleResultSnapshot, bs, "pve_wipe", 2) end; return end
-	if EStPlayerBattleState ~= nil and st ~= EStPlayerBattleState.Battle then setHud("PVE EXTRACTION MODE", "Deploy to Sector — Contract activates on landing"); return end
+	if EStPlayerBattleState ~= nil and st ~= EStPlayerBattleState.Battle then setHud("PVE EXTRACTION MODE", "Deploy to Sector - Contract activates on landing"); return end
 	local pl = ps:GetCurrentCharacter(); if not isValid(pl) then return end; local loc = pl:K2_GetActorLocation(); if not loc then return end
-	if not M._landed then local mv = pl.CharacterMovement; if isValid(mv) and mv.IsMovingOnGround then if not mv:IsMovingOnGround() then M._sawAirborne = true; setHud("AIRBORNE — INFILTRATING SECTOR", "Land to lock Sector Extraction Beacon & Contract") elseif M._sawAirborne or M._elapsed > 15 then M._landed = true; pickZone(loc) end elseif M._elapsed > 15 then M._landed = true; pickZone(loc) end; if not M._landed then return end end
+	if not M._landed then local mv = pl.CharacterMovement; if isValid(mv) and mv.IsMovingOnGround then if not mv:IsMovingOnGround() then M._sawAirborne = true; setHud("AIRBORNE - INFILTRATING SECTOR", "Land to lock Sector Extraction Beacon & Contract") elseif M._sawAirborne or M._elapsed > 15 then M._landed = true; pickZone(loc) end elseif M._elapsed > 15 then M._landed = true; pickZone(loc) end; if not M._landed then return end end
 	if not M._r1BossStarted and rnd >= 1 then if triggerBoss(2, "CLOUD SHADOW") then M._r1BossStarted = true end elseif not M._r2BossStarted and rnd >= 2 then if triggerBoss(1, "GUARD SCORPION") then M._r2BossStarted = true end end
 	local mc, nm, nd = scanMobs(ps, loc); if mc > 0 then M._hvtSeenAlive = true elseif M._hvtSeenAlive and not M._hvtEliminated and (M._r1BossStarted or M._r2BossStarted) then M._hvtEliminated = true end
 	if M._prevMobCount and mc < M._prevMobCount then M._monsterKills = M._monsterKills + (M._prevMobCount - mc) end; M._prevMobCount = mc
@@ -44,16 +44,16 @@ function M.tickBattle(bs, dt)
 	local yaw = nil; pcall(function() local pc = UEDataStore.getPlayerController(); if isValid(pc) then local r = pc:GetControlRotation(); yaw = r and r.Yaw or nil end; if yaw == nil then local r = pl:K2_GetActorRotation(); yaw = r and r.Yaw or nil end end)
 	local th = turnHint(dx, dy, yaw)
 	if not M._primaryDone then
-		if M._elapsed >= M._nextHudTick then M._nextHudTick = M._elapsed + 0.2; local mi = nm and string.format(" | HVT %dm %s", nm, nd) or ""; setHud(string.format("CONTRACT: HVT OR %d/4 HOSTILES  •  %d SAMPLES", math.min(4, rk), M._samples), string.format("BEACON LOCKED: %dm %s%s%s", dM, dir, th, mi), FLinearColor(0.95,0.68,0.18,0.92)) end; return
+		if M._elapsed >= M._nextHudTick then M._nextHudTick = M._elapsed + 0.2; local mi = nm and string.format(" | HVT %dm %s", nm, nd) or ""; setHud(string.format("CONTRACT: HVT OR %d/4 HOSTILES  |  %d SAMPLES", math.min(4, rk), M._samples), string.format("BEACON LOCKED: %dm %s%s%s", dM, dir, th, mi), FLinearColor(0.95,0.68,0.18,0.92)) end; return
 	end
 	if dCm <= M._ezRadius and not M._extracted then
 		M._extractTimer = M._extractTimer + (dt or 0); local rem = math.max(0, math.ceil(M._extractDuration - M._extractTimer))
 		if not M._ambushTriggered and rem <= 25 then M._ambushTriggered = true; triggerBoss(2, "EXTRACTION AMBUSH") end
-		if M._elapsed >= M._nextHudTick then M._nextHudTick = M._elapsed + 0.2; setHud(string.format("%sEXTRACTING: %ds  •  %d SAMPLES", M._ambushTriggered and "AMBUSH! " or "", rem, M._samples), "HOLD INSIDE THE 35m EXTRACTION ZONE!", M._ambushTriggered and FLinearColor(0.96,0.28,0.22,0.95) or FLinearColor(0.16,0.92,0.72,0.95)) end
+		if M._elapsed >= M._nextHudTick then M._nextHudTick = M._elapsed + 0.2; setHud(string.format("%sEXTRACTING: %ds  |  %d SAMPLES", M._ambushTriggered and "AMBUSH! " or "", rem, M._samples), "HOLD INSIDE THE 35m EXTRACTION ZONE!", M._ambushTriggered and FLinearColor(0.96,0.28,0.22,0.95) or FLinearColor(0.16,0.92,0.72,0.95)) end
 		if M._extractTimer >= M._extractDuration then M._extracted = true; syncRun(bs); setHud(string.format("EXTRACTION COMPLETE! (+%d SAMPLES)", M._samples), "Returning to Shinra HQ with recovered rewards...", FLinearColor(0.20,0.98,0.55,1.0)); pcall(bs.ff7fsSaveBattleResultSnapshot, bs, "pve_extracted", 1); pcall(function() if bs._scene and bs._scene.requestReturnLobby then bs._scene:requestReturnLobby() end end) end
 	else
 		if M._extractTimer > 0 and not M._extracted then M._extractTimer = 0 end
-		if M._elapsed >= M._nextHudTick then M._nextHudTick = M._elapsed + 0.2; setHud(string.format("BEACON UNLOCKED  •  %d SAMPLES (MOVE TO ZONE)", M._samples), string.format("EXTRACT BEACON: %dm %s%s", dM, dir, th), FLinearColor(0.18,0.88,0.96,0.95)) end
+		if M._elapsed >= M._nextHudTick then M._nextHudTick = M._elapsed + 0.2; setHud(string.format("BEACON UNLOCKED  |  %d SAMPLES (MOVE TO ZONE)", M._samples), string.format("EXTRACT BEACON: %dm %s%s", dM, dir, th), FLinearColor(0.18,0.88,0.96,0.95)) end
 	end
 end
 function M.disposeBattle() M._elapsed, M._hudLine1, M._hudLine2, M._hudBorder = nil, nil, nil, nil end
