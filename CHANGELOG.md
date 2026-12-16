@@ -100,3 +100,8 @@ Fixes in-game JOIN button so tapping JOIN opens the native Host IP/URL entry dia
 ## [FF7FS Android Setup v1.0.0](https://github.com/KazI4000/ff7fs-android/releases/tag/v1.0.0) — 2026-12-12
 
 Self-contained BYO Game Data Setup APK for flatscreen Android devices (arm64-v8a). Bring your own v1.0.28 backup; zero game files included.
+#### [FF7FS Android Setup v1.2.9](https://github.com) — 2026-12-16
+* **Ground-Snap Placement (`BattleSystem.lua.patch`):** Fixed loot/crate vertical offsets and raycast start heights so small Shinra boxes (`40.0`), containers (`0.0`), medium Wonder Square stacks (`38.0`), and large Wonder Square stacks (`34.0`) sit flush on the floor without floating or clipping into the ground.
+* **Linux / Steam Deck Build Support (`quest_prep/build_prep_app.py`):** Added a pure-Python PNG fallback in `branding()` so `ff7fs-android-setup.apk` compiles cleanly when `Pillow` (`PIL`) is not installed.
+* **Version Metadata:** Updated setup APK `versionName` to `1.2.9` (`versionCode` 13).
+
