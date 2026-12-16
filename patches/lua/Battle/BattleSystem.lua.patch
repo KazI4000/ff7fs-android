@@ -1583,8 +1583,10 @@
 +		end
 +
 +		local matchEvent = tostring( self._ff7fsActiveMatchEvent or "normal" )
++		local pveS = math.floor( tonumber( self._ff7fsPveSamples ) or 0 )
++		local pveH = math.floor( tonumber( self._ff7fsPveHvtCleared ) or 0 )
 +		local payload = string.format(
-+			"{\"reason\":\"%s\",\"battle_mode_id\":%d,\"rank\":%d,\"kills\":%d,\"assists\":%d,\"bangle_id\":%d,\"alive_sec\":%d,\"player_count\":%d,\"max_player_count\":%d,\"match_event\":\"%s\",\"raw_score_str\":\"%s\"}",
++			"{\"reason\":\"%s\",\"battle_mode_id\":%d,\"rank\":%d,\"kills\":%d,\"assists\":%d,\"bangle_id\":%d,\"alive_sec\":%d,\"player_count\":%d,\"max_player_count\":%d,\"pve_samples\":%d,\"pve_hvt_cleared\":%d,\"match_event\":\"%s\",\"raw_score_str\":\"%s\"}",
 +			jsonEscape( reason ),
 +			math.floor( mode ),
 +			math.floor( rank ),
@@ -1594,6 +1596,8 @@
 +			math.floor( aliveSec ),
 +			math.floor( playerCount ),
 +			math.floor( maxPlayerCount ),
++			pveS,
++			pveH,
 +			jsonEscape( matchEvent ),
 +			jsonEscape( rawScore )
 +		)

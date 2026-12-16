@@ -2288,7 +2288,7 @@ def _parse_personal_score_payload(raw_payload) -> dict:
         "bangle_id": bangle_id,
         "killed_monsters": killed_monsters,
         "monster_kills": monster_kills,
-        "match_event": str(env.get("match_event", "normal")),
+        "pve_samples": max(0, _pick_int(env, "pve_samples", default=0)), "pve_hvt_cleared": max(0, _pick_int(env, "pve_hvt_cleared", default=0)), "match_event": str(env.get("match_event", "normal")),
         "reason": str(env.get("reason", "")),
     }
 
@@ -2602,8 +2602,16 @@ def result_create(req):
 
     # 2. Compute & persist Gil + Moogle Medals + Player Career XP
     rank_ratio = max(0.0, (total_players - rank) / max(1, total_players - 1))
-    gil_earned = max(150, int(150 + 500 * rank_ratio + stats["kills"] * 80 + stats["killed_monsters"] * 25 + stats["alive_sec"] // 4))
-    moogle_medals = 1 + (1 if rank <= 5 else 0) + (1 if is_win else 0)
+    reason, pve_s, pve_h = stats.get("reason", ""), int(stats.get("pve_samples", 0)), int(stats.get("pve_hvt_cleared", 0))
+    if reason == "pve_extracted":
+        gil_earned = 400 + pve_s * 150 + pve_h * 300 + stats["kills"] * 80 + stats["killed_monsters"] * 30
+        moogle_medals = 2 + min(3, pve_s) + (1 if pve_h else 0)
+    elif reason == "pve_wipe":
+        gil_earned = max(100, 100 + stats["kills"] * 40 + stats["alive_sec"] // 6)
+        moogle_medals = 0
+    else:
+        gil_earned = max(150, int(150 + 500 * rank_ratio + stats["kills"] * 80 + stats["killed_monsters"] * 25 + stats["alive_sec"] // 4))
+        moogle_medals = 1 + (1 if rank <= 5 else 0) + (1 if is_win else 0)
     state["gil"] = int(state.get("gil", 0)) + gil_earned
     state["moogle_medals"] = int(state.get("moogle_medals", 0)) + moogle_medals
 
@@ -2616,7 +2624,7 @@ def result_create(req):
     exp_chests = stats["opened_chests"] * 20
     exp_hs = stats["head_shot_kills"] * 60
     exp_friends = 0
-    bm_total_gain = max(120, exp_kills + exp_rank + exp_alive + exp_chests + exp_hs + exp_friends)
+    bm_total_gain = max(120, exp_kills + exp_rank + exp_alive + exp_chests + exp_hs + exp_friends + ((350 + pve_s * 100 + pve_h * 200) if reason == "pve_extracted" else 0))
     max_bm_exp = player_db.MAX_BANGLE_LEVEL * 1000
     bm_post_exp = min(max_bm_exp, bm_pre_exp + bm_total_gain)
     bm_post_lvl = min(player_db.MAX_BANGLE_LEVEL, (bm_post_exp // 1000) + 1)
@@ -2640,7 +2648,7 @@ def result_create(req):
     bp = _battle_pass_state(sid)
     bp_pre_lvl, bp_pre_exp = bp["level"], bp["exp"]
     bp_max_lvl = season_max_level(sid)
-    bp_stars_gained = min(10, 2 + (3 if is_win else (2 if rank <= 5 else (1 if is_top10 else 0))) + min(4, stats["kills"]))
+    bp_stars_gained = min(10, 2 + (3 if reason == "pve_extracted" else 0) + (3 if is_win else (2 if rank <= 5 else (1 if is_top10 else 0))) + min(4, stats["kills"]))
     total_stars = bp_pre_exp + bp_stars_gained
     bp_post_lvl = min(bp_max_lvl, bp_pre_lvl + (total_stars // 10))
     bp_post_exp = total_stars % 10 if bp_post_lvl < bp_max_lvl else 0
