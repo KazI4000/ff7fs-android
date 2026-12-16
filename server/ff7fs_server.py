@@ -1015,6 +1015,22 @@ async def handle_any(request: web.Request):
     sid_ctx = _current_session_id.set(active_sid)
     try:
         return await _handle_any_in_context(request, raw, sess, is_ninja_request, ninja_meta, decoded_mp)
+    except Exception as exc:
+        import traceback as _tb
+        tb_txt = f"[{datetime.datetime.now(datetime.timezone.utc).isoformat()}] {request.method} {request.path_qs}\n" + _tb.format_exc()
+        print(f"         !! HTTP 500 on {request.path_qs}: {exc}\n{tb_txt}", flush=True)
+        for _diag_dir in (
+            "/sdcard/Android/data/com.square_enix.android_googleplay.ff7fsww/files",
+            LOG_DIR,
+        ):
+            try:
+                os.makedirs(_diag_dir, exist_ok=True)
+                with open(os.path.join(_diag_dir, "ff7fs_last_500.txt"), "w", encoding="utf-8") as _ef:
+                    _ef.write(tb_txt)
+                break
+            except Exception:
+                pass
+        return web.Response(text="Internal Server Error", status=500)
     finally:
         player_db.reset_current_player(pid_ctx)
         _current_shared_token.reset(tok_ctx)
