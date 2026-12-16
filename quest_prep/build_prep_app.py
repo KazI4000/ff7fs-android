@@ -149,28 +149,61 @@ def launcher_icon_png(size: int = 192, ss: int = 4) -> bytes:
 
 
 def branding() -> tuple[bytes, bytes]:
-    import os
+    import os, shutil, subprocess, tempfile
     icon_env = os.environ.get("FF7FS_PREP_ICON", "")
     banner_env = os.environ.get("FF7FS_PREP_BANNER", "")
-    if icon_env and banner_env and Path(icon_env).is_file() and Path(banner_env).is_file():
-        return Path(icon_env).read_bytes(), Path(banner_env).read_bytes()
-    try:
-        from PIL import Image, ImageDraw
-        icon = Image.new("RGBA", (192, 192), (18, 28, 42, 255))
-        banner = Image.new("RGBA", (320, 180), (18, 28, 42, 255))
-        import io
-        b1, b2 = io.BytesIO(), io.BytesIO()
-        icon.save(b1, "PNG")
-        banner.save(b2, "PNG")
-        return b1.getvalue(), b2.getvalue()
-    except ImportError:
-        import struct, zlib
-        def _png(w: int, h: int) -> bytes:
-            raw = (b"\x00" + bytes((18, 28, 42, 255)) * w) * h
-            ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-            return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
-        return _png(192, 192), _png(320, 180)
+    icon_src = Path(icon_env) if icon_env and Path(icon_env).is_file() else (ROOT / "docs" / "images" / "icon.png")
+    banner_src = Path(banner_env) if banner_env and Path(banner_env).is_file() else (ROOT / "docs" / "images" / "logo.png")
 
+    def _convert_png(src_path: Path, w: int, h: int, pad: bool = False) -> bytes | None:
+        if not src_path.is_file():
+            return None
+        try:
+            from PIL import Image
+            import io
+            im = Image.open(src_path).convert("RGBA")
+            if pad:
+                im.thumbnail((w, h), Image.Resampling.LANCZOS)
+                canvas = Image.new("RGBA", (w, h), (18, 28, 42, 255))
+                canvas.paste(im, ((w - im.width) // 2, (h - im.height) // 2), im)
+                im = canvas
+            else:
+                im = im.resize((w, h), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, "PNG")
+            return buf.getvalue()
+        except Exception:
+            pass
+        with tempfile.TemporaryDirectory(prefix="ff7fs_brand_") as tmp:
+            out = Path(tmp) / "out.png"
+            for tool in ("magick", "convert"):
+                if shutil.which(tool):
+                    if pad:
+                        cmd = [tool, str(src_path), "-resize", f"{w}x{h}", "-background", "rgb(18,28,42)",
+                               "-gravity", "center", "-extent", f"{w}x{h}", f"PNG32:{out}"]
+                    else:
+                        cmd = [tool, str(src_path), "-resize", f"{w}x{h}!", f"PNG32:{out}"]
+                    if subprocess.run(cmd, capture_output=True).returncode == 0 and out.is_file():
+                        return out.read_bytes()
+            if shutil.which("ffmpeg"):
+                vf = (f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
+                      f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x121C2A" if pad else f"scale={w}:{h}")
+                cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_path), "-vf", vf, "-frames:v", "1", str(out)]
+                if subprocess.run(cmd, capture_output=True).returncode == 0 and out.is_file():
+                    return out.read_bytes()
+        return None
+
+    icon_bytes = _convert_png(icon_src, 192, 192, pad=False)
+    banner_bytes = _convert_png(banner_src, 320, 180, pad=True)
+    if icon_bytes and banner_bytes:
+        return icon_bytes, banner_bytes
+
+    import struct, zlib
+    def _png(w: int, h: int) -> bytes:
+        raw = (b"\x00" + bytes((18, 28, 42, 255)) * w) * h
+        ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+        return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
+    return icon_bytes or _png(192, 192), banner_bytes or _png(320, 180)
 
 def _tar(members: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
