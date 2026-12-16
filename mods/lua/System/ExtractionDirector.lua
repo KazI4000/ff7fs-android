@@ -4,17 +4,34 @@ local function dir8(dx, dy) return ({"E","NE","N","NW","W","SW","S","SE"})[math.
 local function turn(dx, dy, y) if not y then return "" end; local d = ((math.deg(math.atan(dy,dx))-y+540)%360)-180; local a = math.floor(math.abs(d)+0.5); return a<=15 and " [^]" or (d>0 and string.format(" [>>%d]",a) or string.format(" [<<%d]",a)) end
 function M.registerHud(t1, t2, bdr) M._l1, M._l2, M._bdr = t1, t2, bdr end
 local function hud(a, b, c) pcall(function() if isValid(M._l1) then M._l1:SetText(a) end; if isValid(M._l2) then M._l2:SetText(b) end; if c and isValid(M._bdr) then M._bdr:SetColorAndOpacity(c) end end) end
-function M.resetState() M._t, M._air, M._land, M._bTry, M._bNext, M._amb, M._done, M._hvt, M._boss, M._killHvt, M._ext, M._bk, M._mk, M._pm, M._smp, M._et, M._nh, M._zx, M._zy = 0, false, false, 0, 0, false, false, nil, false, false, false, nil, 0, nil, 0, 0, 0, 0, 0 end
+function M.resetState() M._t, M._air, M._land, M._bTry, M._bNext, M._amb, M._ambHvt, M._done, M._hvt, M._boss, M._killHvt, M._ext, M._bk, M._mk, M._pm, M._smp, M._et, M._nh, M._zx, M._zy = 0, false, false, 0, 0, false, nil, false, nil, false, false, false, nil, 0, nil, 0, 0, 0, 0, 0 end
 local function alive(a) if not isValid(a) or a.bHidden then return false end; local d = false; pcall(function() if (a.IsDead and a:IsDead()) or (a.GetHp and a:GetHp()<=0) then d = true end end); return not d end
 local function boss(id) local ok = false; pcall(function() local gm = GameplayStatics.GetGameMode(UEDataStore.getWorldContext()); gm:GetBattleRule():DebugForceStartExtraMission(id, 0.0); ok = true end); return ok end
+local function findNearestHostile(ps, pl, loc, minDist)
+	local best, bd = nil, nil
+	pcall(function() local ml = ps.MonstersInBattle; for i=0,(ml and ml:Num() or 0)-1 do local m = ml:Get(i); if alive(m) then local l = m:K2_GetActorLocation(); if l then local d=math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if d>=(minDist or 0) and (not bd or d<bd) then best,bd=m,d end end end end end)
+	if best then return best, true end
+	pcall(function() local arr = GameplayStatics.GetAllActorsOfClass(UEDataStore.getWorldContext(), StPlayerCharacter.StaticClass(), {}); for i=1,#(arr or {}) do local c=arr[i]; if c~=pl and alive(c) then local l=c:K2_GetActorLocation(); if l then local d=math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if d>=(minDist or 0) and (not bd or d<bd) then best,bd=c,d end end end end end)
+	return best, false
+end
+local function summonAmbushHvt(ps, pl, loc)
+	boss(2)
+	local h = findNearestHostile(ps, pl, loc, 0)
+	if alive(h) then
+		pcall(function()
+			local ang = math.random() * math.pi * 2
+			local tx, ty, tz = loc.X + math.cos(ang) * 2200, loc.Y + math.sin(ang) * 2200, (loc.Z or 0) + 120
+			h:K2_SetActorLocation(FVector(tx, ty, tz), false, nil, true)
+		end)
+		M._ambHvt = h
+	end
+end
 local function scanHvt(ps, pl, loc)
 	local mc, bb, bd = 0, nil, nil
 	pcall(function() local ml = ps.MonstersInBattle; for i=0,(ml and ml:Num() or 0)-1 do local m = ml:Get(i); if alive(m) then local l = m:K2_GetActorLocation(); if l then mc=mc+1; local d=math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if not bd or d<bd then bb,bd=m,d end end end end end)
 	if M._pm and mc < M._pm then M._mk = M._mk + (M._pm - mc) end; M._pm = mc
 	if bb then M._hvt, M._boss = bb, true elseif M._hvt and not alive(M._hvt) then M._killHvt, M._hvt = true, nil end
-	if not M._hvt and not M._killHvt then
-		pcall(function() local arr = GameplayStatics.GetAllActorsOfClass(UEDataStore.getWorldContext(), StPlayerCharacter.StaticClass(), {}); local bd2; for i=1,#(arr or {}) do local c=arr[i]; if c~=pl and alive(c) then local l=c:K2_GetActorLocation(); if l then local d=math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if d>1500 and (not bd2 or d<bd2) then M._hvt,M._boss,bd2=c,false,d end end end end end)
-	end
+	if not M._hvt and not M._killHvt then local c, isB = findNearestHostile(ps, pl, loc, 1500); if c then M._hvt, M._boss = c, isB end end
 	if alive(M._hvt) then local l = M._hvt:K2_GetActorLocation(); if l then local dx, dy = l.X-loc.X, l.Y-loc.Y; return math.floor(math.sqrt(dx*dx+dy*dy)/100), dir8(dx,dy) end end
 end
 function M.tickBattle(bs, dt)
@@ -35,13 +52,17 @@ function M.tickBattle(bs, dt)
 	local dx, dy = M._zx-loc.X, M._zy-loc.Y; local dCm = math.sqrt(dx*dx+dy*dy); local dM, dir = math.floor(dCm/100), dir8(dx,dy); local yaw; pcall(function() yaw = UEDataStore.getPlayerController():GetControlRotation().Yaw end); local th = turn(dx,dy,yaw)
 	if not M._done then if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("HVT OR %d/4 | %d SMPL",math.min(4,rk),M._smp), string.format("EZ %dm %s%s%s",dM,dir,th,hd and string.format(" | HVT %dm %s",hd,hdir) or ""), FLinearColor(0.95,0.68,0.18,0.92)) end; return end
 	if dCm <= 3500 and not M._ext then
-		M._et = M._et + (dt or 0); local rem = math.max(0, math.ceil(45 - M._et)); if not M._amb and rem<=25 then M._amb=true; boss(2) end
-		if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("%sEXT %ds | %d SMPL",M._amb and "AMBUSH! " or "",rem,M._smp),"HOLD 35m ZONE",M._amb and FLinearColor(0.96,0.28,0.22,0.95) or FLinearColor(0.16,0.92,0.72,0.95)) end
+		M._et = M._et + (dt or 0); local rem = math.max(0, math.ceil(45 - M._et))
+		if not M._amb and rem<=30 then M._amb=true; summonAmbushHvt(ps, pl, loc) end
+		if M._amb and not alive(M._ambHvt) then local nh = findNearestHostile(ps, pl, loc, 0); if alive(nh) and nh ~= M._ambHvt then M._ambHvt = nh end end
+		local ambTxt = "HOLD 35m ZONE"
+		if M._amb and alive(M._ambHvt) then local al = M._ambHvt:K2_GetActorLocation(); if al then local adx, ady = al.X-loc.X, al.Y-loc.Y; ambTxt = string.format("AMBUSH HVT %dm %s", math.floor(math.sqrt(adx*adx+ady*ady)/100), dir8(adx,ady)) end end
+		if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("%sEXT %ds | %d SMPL",M._amb and "AMBUSH! " or "",rem,M._smp), ambTxt, M._amb and FLinearColor(0.96,0.28,0.22,0.95) or FLinearColor(0.16,0.92,0.72,0.95)) end
 		if M._et>=45 then M._ext=true; hud(string.format("EXTRACTED! +%d SMPL",M._smp),"Returning to HQ...",FLinearColor(0.20,0.98,0.55,1.0)); pcall(bs.ff7fsSaveBattleResultSnapshot,bs,"pve_extracted",1); pcall(function() bs._scene:requestReturnLobby() end) end
 	else
 		if M._et>0 and not M._ext then M._et=0 end; if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("EZ OPEN | %d SMPL",M._smp), string.format("EZ %dm %s%s",dM,dir,th), FLinearColor(0.18,0.88,0.96,0.95)) end
 	end
 end
-function M.disposeBattle() M._t, M._l1, M._l2, M._bdr, M._hvt = nil, nil, nil, nil, nil end
+function M.disposeBattle() M._t, M._l1, M._l2, M._bdr, M._hvt, M._ambHvt = nil, nil, nil, nil, nil, nil end
 Global.ExtractionDirector = M
 return M
