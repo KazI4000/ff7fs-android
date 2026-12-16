@@ -227,7 +227,7 @@
 +			pcall( self._ff7fsBotStateText.SetColorAndOpacity, self._ff7fsBotStateText, txtCol )
 +		end
 +	end
-++
++
 +	function MyClass:ff7fsCreatePveHudOverlay()
 +		local okReq, pveMod = pcall( require, "System/ExtractionDirector" )
 +		if not okReq or type( pveMod ) ~= "table" or pveMod.isEnabled == nil or not pveMod.isEnabled() then return end
