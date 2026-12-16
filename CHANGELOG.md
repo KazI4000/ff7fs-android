@@ -3,6 +3,14 @@
 All notable changes to **FF7FS Android** are documented in this file.
 
 
+## [FF7FS Android Setup v1.2.8](https://github.com) — 2026-12-16
+
+### Added
+- **Custom App Icon & Header Banner (`docs/images/icon.png`, `docs/images/logo.png`):** Added custom square launcher icon and widescreen banner artwork, and wired `quest_prep/build_prep_app.py` to embed both assets automatically.
+
+### Metadata
+- **Version Metadata:** Updated setup APK `versionName` to `1.2.8` (`versionCode` 12).
+
 ## [FF7FS Android Setup v1.2.7](https://github.com) — 2026-12-15
 
 ### Fixed
