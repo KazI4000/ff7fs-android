@@ -150,7 +150,10 @@ def launcher_icon_png(size: int = 192, ss: int = 4) -> bytes:
 
 def branding() -> tuple[bytes, bytes | None]:
     """(launcher icon PNG, header banner JPEG or None), from FF7FS_PREP_ICON / FF7FS_PREP_BANNER."""
-    icon_path, banner_path = os.environ.get("FF7FS_PREP_ICON"), os.environ.get("FF7FS_PREP_BANNER")
+    default_icon = ROOT / "docs" / "images" / "icon.png"
+    default_banner = ROOT / "docs" / "images" / "logo.png"
+    icon_path = os.environ.get("FF7FS_PREP_ICON") or (str(default_icon) if default_icon.is_file() else None)
+    banner_path = os.environ.get("FF7FS_PREP_BANNER") or (str(default_banner) if default_banner.is_file() else None)
     icon, banner = None, None
     if icon_path or banner_path:
         from PIL import Image
