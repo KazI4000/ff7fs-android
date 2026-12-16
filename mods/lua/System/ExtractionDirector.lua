@@ -11,7 +11,21 @@ local function findNearestHostile(ps, pl, loc, minDist)
 	local best, bd = nil, nil
 	pcall(function() local ml = ps.MonstersInBattle; for i=0,(ml and ml:Num() or 0)-1 do local m = ml:Get(i); if alive(m) then local l = m:K2_GetActorLocation(); if l then local d=math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if d>=(minDist or 0) and (not bd or d<bd) then best,bd=m,d end end end end end)
 	if best then return best, true end
-	pcall(function() local arr = GameplayStatics.GetAllActorsOfClass(UEDataStore.getWorldContext(), StPlayerCharacter.StaticClass(), {}); for i=1,#(arr or {}) do local c=arr[i]; if c~=pl and alive(c) then local l=c:K2_GetActorLocation(); if l then local d=math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if d>=(minDist or 0) and (not bd or d<bd) then best,bd=c,d end end end end end)
+	pcall(function()
+		local w = UEDataStore.getWorldContext()
+		local mgr = StBattleLibrary and StBattleLibrary.GetBotManager and StBattleLibrary.GetBotManager(w) or nil
+		local bots = mgr and mgr.BotBalancer and mgr.BotBalancer.BotControllerList or nil
+		if not bots then return end
+		for i = 0, bots:Num() - 1 do
+			local ctrl = bots:Get(i)
+			local bs = ctrl ~= nil and ctrl.PlayerState or nil
+			local c = bs ~= nil and bs:GetCurrentCharacter() or nil
+			if c ~= nil and c ~= pl and alive(c) then
+				local l = c:K2_GetActorLocation()
+				if l then local d = math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if d>=(minDist or 0) and (not bd or d<bd) then best,bd=c,d end end
+			end
+		end
+	end)
 	return best, false
 end
 local function summonAmbushHvt(ps, pl, loc)
@@ -19,9 +33,12 @@ local function summonAmbushHvt(ps, pl, loc)
 	local h = findNearestHostile(ps, pl, loc, 0)
 	if alive(h) then
 		pcall(function()
+			local w = UEDataStore.getWorldContext()
 			local ang = math.random() * math.pi * 2
-			local tx, ty, tz = loc.X + math.cos(ang) * 2200, loc.Y + math.sin(ang) * 2200, (loc.Z or 0) + 120
-			h:K2_SetActorLocation(FVector(tx, ty, tz), false, nil, true)
+			local tx, ty, tz = loc.X + math.cos(ang) * 2000, loc.Y + math.sin(ang) * 2000, (loc.Z or 0) + 120
+			h:K2_SetActorLocation(FVector(tx, ty, tz), false, FHitResult(), true)
+			local nav = import("NavigationSystemV1").GetNavigationSystem(w)
+			if nav ~= nil then nav:RegisterNavigationInvoker(h, 6000, 8000) end
 		end)
 		M._ambHvt = h
 	end
@@ -31,7 +48,7 @@ local function scanHvt(ps, pl, loc)
 	pcall(function() local ml = ps.MonstersInBattle; for i=0,(ml and ml:Num() or 0)-1 do local m = ml:Get(i); if alive(m) then local l = m:K2_GetActorLocation(); if l then mc=mc+1; local d=math.sqrt((l.X-loc.X)^2+(l.Y-loc.Y)^2); if not bd or d<bd then bb,bd=m,d end end end end end)
 	if M._pm and mc < M._pm then M._mk = M._mk + (M._pm - mc) end; M._pm = mc
 	if bb then M._hvt, M._boss = bb, true elseif M._hvt and not alive(M._hvt) then M._killHvt, M._hvt = true, nil end
-	if not M._hvt and not M._killHvt then local c, isB = findNearestHostile(ps, pl, loc, 1500); if c then M._hvt, M._boss = c, isB end end
+	if not M._hvt and not M._killHvt then local c, isB = findNearestHostile(ps, pl, loc, 1000); if c then M._hvt, M._boss = c, isB end end
 	if alive(M._hvt) then local l = M._hvt:K2_GetActorLocation(); if l then local dx, dy = l.X-loc.X, l.Y-loc.Y; return math.floor(math.sqrt(dx*dx+dy*dy)/100), dir8(dx,dy) end end
 end
 function M.tickBattle(bs, dt)
