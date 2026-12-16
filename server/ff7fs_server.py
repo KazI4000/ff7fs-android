@@ -461,11 +461,17 @@ def _build_battle_player_data_json(player_id: int | None = None) -> str:
     try:
         a = player_db.current_avatar()
         state = player_db.load()
-        lobby._sync_lobby_chocobo()
-        farm = lobby._farm()
-        preset_chocobo = lobby._farm_chocobo(farm.get("preset")) or (farm["chocobos"][0] if farm.get("chocobos") else None)
-        weapon_skins = dict(state.get("weapon_skins") or {})
-        vehicle_skins = dict(state.get("vehicle_skins") or {})
+        preset_chocobo = None
+        try:
+            lobby._sync_lobby_chocobo()
+            farm = lobby._farm()
+            preset_chocobo = lobby._farm_chocobo(farm.get("preset")) or (farm["chocobos"][0] if farm.get("chocobos") else None)
+        except Exception as exc:
+            print(f"         [WARN] _build_battle_player_data_json chocobo sync failed: {exc}", flush=True)
+        raw_ws = state.get("weapon_skins") or {}
+        weapon_skins = dict(raw_ws) if isinstance(raw_ws, dict) else {}
+        raw_vs = state.get("vehicle_skins") or {}
+        vehicle_skins = dict(raw_vs) if isinstance(raw_vs, dict) else {}
     finally:
         if tok is not None:
             player_db.reset_current_player(tok)

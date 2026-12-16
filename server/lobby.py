@@ -1737,7 +1737,7 @@ def _farm() -> dict:
                 "lower": {s: 30 for s in CHOCOBO_STATS},
             }]
             next_id = 2
-        selected = state["chocobo"].get("chocobo_id", 1)
+        selected = (state.setdefault("chocobo", {}) or {}).get("chocobo_id", 1)
         farm = {"chocobos": chocobos, "eggs": [], "next_id": next_id,
                 "preset": selected if any(c["id"] == selected for c in chocobos) else 1}
         state["chocobo_farm"] = farm
@@ -1756,8 +1756,9 @@ def _sync_lobby_chocobo():
     if c is None:
         return
     farm["preset"] = c["id"]
-    state["chocobo"].update({"chocobo_id": c["id"], "appearance": c["appearance"], "color": c["color"],
-                             "harness": c["harness"], "saddle": c["saddle"], "barding": c["barding"]})
+    ch = state.setdefault("chocobo", {})
+    ch.update({"chocobo_id": c["id"], "appearance": c["appearance"], "color": c["color"],
+               "harness": c["harness"], "saddle": c["saddle"], "barding": c["barding"]})
 
 
 def _chocobo_arrays(chocobos, suffix):
