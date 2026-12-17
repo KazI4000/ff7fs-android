@@ -1,3 +1,5 @@
+[![Support on Ko-fi](https://ko-fi.com)](https://ko-fi.comKazI4000)
+
 # FF7: The First Soldier — Preservação Offline para Meta Quest 3 (VR)
 
 > **Idioma:** [English](README.md) | Português (Brasil)
@@ -200,3 +202,9 @@ Copyright (C) 2026 p3maker. O código-fonte deste repositório está sob a
 **GNU General Public License v3.0** — veja [LICENSE](LICENSE).
 *Final Fantasy VII: The First Soldier* e todos os nomes, marcas e assets relacionados pertencem à
 Square Enix Co., Ltd. e à Ateam Entertainment Inc.
+
+## Apoie o Projeto / Doações
+
+Este projeto de preservação é totalmente gratuito e de código aberto (**GPL-3.0**). Se quiser apoiar o desenvolvimento contínuo:
+
+- **Ko-fi:** [https://ko-fi.comKazI4000](https://ko-fi.comKazI4000)

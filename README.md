@@ -4,6 +4,8 @@
 
 # FF7: The First Soldier — Offline Preservation for Android
 
+[![Support on Ko-fi](https://ko-fi.com)](https://ko-fi.comKazI4000)
+
 > **AI Assistance Disclosure:** AI tools were used during the development of this project (including code generation, reverse-engineering analysis, and documentation). If you prefer not to use AI-assisted software, please take note before downloading or contributing.> 
 
 
@@ -84,6 +86,13 @@ You can play together across Android devices on the **same Wi-Fi network (LAN)**
 - Disabled OpenXR/VR rendering, VR HUD hiding, and VR camera overrides (`patches/apk/patch_android.py`, `patches/lua/`).
 - Enabled standard third-person flatscreen camera, touch HUD, and Bluetooth/USB gamepad support (`settings.ini` defaults to `graphics_preset = high`).
 - Added a pure-Python Pillow fallback renderer in `mods/paks/build_season_art_pak.py` so Linux/Steam Deck builds work without Windows PowerShell.
+
+
+## Support & Donations
+
+This preservation project is completely free, open-source (**GPL-3.0**), and includes zero copyrighted game files. If you'd like to support ongoing Android compatibility, multiplayer netcode, and PvE mode development:
+
+- **Ko-fi:** [https://ko-fi.comKazI4000](https://ko-fi.comKazI4000)
 
 ## Changelog
 
