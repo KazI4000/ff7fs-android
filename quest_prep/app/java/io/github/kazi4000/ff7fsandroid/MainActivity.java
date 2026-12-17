@@ -180,6 +180,9 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
 
         openBtn = style.button(this, "Open the game", false);
         openBtn.setOnClickListener(v -> {
+            if (game != null && !blocked) {
+                new Thread(() -> GameInstaller.backupCurrentInstall(this, BACKUP_DIR, true, this::log), "ff7fs-verify-backup").start();
+            }
             Intent launch = getPackageManager().getLaunchIntentForPackage(GameInstaller.GAME);
             if (launch != null) startActivity(launch);
         });
@@ -480,7 +483,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         revertBtn.setVisibility(canRevert ? View.VISIBLE : View.GONE);
         if (canRevert) {
             String lbl = GameInstaller.readBackupLabel(BACKUP_DIR);
-            revertBtn.setText(lbl != null ? "Revert to previous (" + lbl + ")" : "Revert to previous version");
+            revertBtn.setText(lbl != null ? "Revert to last working (" + lbl + ")" : "Revert to last working version");
         }
         refreshMp(storage);
     }
@@ -496,7 +499,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         progressBar.setIndeterminate(true);
         refresh();
         new Thread(() -> {
-            boolean ok = GameInstaller.backupCurrentInstall(this, BACKUP_DIR, this::log);
+            boolean ok = GameInstaller.backupCurrentInstall(this, BACKUP_DIR, true, this::log);
             ui.post(() -> {
                 busy = false;
                 progressBar.setIndeterminate(false);
@@ -1014,7 +1017,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         log(String.format(Locale.US, "Built and signed in %.0f s", (System.nanoTime() - t0) / 1e9));
         if (game != null && !blocked) {
             progress(4, STAGES.length, "Backing up current game build for rollback");
-            GameInstaller.backupCurrentInstall(this, BACKUP_DIR, this::log);
+            GameInstaller.backupCurrentInstall(this, BACKUP_DIR, false, this::log);
         }
         progress(4, STAGES.length, "Installing: confirm in the dialog if Android asks");
         File stagedObb = stagedObbDir();

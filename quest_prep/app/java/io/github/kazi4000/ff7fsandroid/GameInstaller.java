@@ -72,8 +72,16 @@ public final class GameInstaller {
     }
 
 
-    /** Copies the currently installed non-OBB APK splits into backupDir before an update overwrites them. */
-    public static boolean backupCurrentInstall(Context ctx, File backupDir, Consumer<String> log) {
+    public static boolean isVerifiedBackup(File backupDir) {
+        return backupDir != null && new File(backupDir, "verified.flag").isFile();
+    }
+
+    /** Copies the currently installed non-OBB APK splits into backupDir. If markVerified is false and a verified backup already exists, keeps the existing verified backup intact. */
+    public static boolean backupCurrentInstall(Context ctx, File backupDir, boolean markVerified, Consumer<String> log) {
+        if (!markVerified && isVerifiedBackup(backupDir) && !listBackupSplits(backupDir).isEmpty()) {
+            log.accept("Keeping existing verified working backup: " + readBackupLabel(backupDir));
+            return true;
+        }
         try {
             PackageInfo info = ctx.getPackageManager().getPackageInfo(GAME, 0);
             if (info == null || info.applicationInfo == null || info.applicationInfo.sourceDir == null) return false;
@@ -96,6 +104,11 @@ public final class GameInstaller {
             String meta = (info.versionName != null ? info.versionName : "1.0.28") + " (" + stamp + ")";
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(new File(tmpDir, "backup_meta.txt"))) {
                 out.write(meta.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            if (markVerified) {
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(new File(tmpDir, "verified.flag"))) {
+                    out.write("1".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
             }
             PrepBridge.deleteTree(backupDir);
             if (!tmpDir.renameTo(backupDir)) return false;
