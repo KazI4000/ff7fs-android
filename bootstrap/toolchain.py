@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,19 +67,22 @@ def jdk_bin() -> Path:
     raise FileNotFoundError("JDK 21 not found. Run `python bootstrap/fetch_runtime.py --skip-sdk` or set FF7FS_JDK_BIN.")
 
 
+_ZIPALIGN = "zipalign.exe" if os.name == "nt" else "zipalign"
+
+
 def build_tools() -> Path:
     env = _env_path("FF7FS_BUILD_TOOLS")
-    if env and (env / "zipalign").is_file():
+    if env and (env / _ZIPALIGN).is_file():
         return env
     root = RUNTIME / "sdk" / "build-tools"
     if root.is_dir():
         for version in sorted((d for d in root.iterdir() if d.is_dir()), reverse=True):
-            if (version / "zipalign").is_file() and (version / "lib" / "apksigner.jar").is_file():
+            if (version / _ZIPALIGN).is_file() and (version / "lib" / "apksigner.jar").is_file():
                 return version
     sys_bt = Path.home() / "android-sdk" / "build-tools"
     if sys_bt.is_dir():
         for v in sorted((d for d in sys_bt.iterdir() if d.is_dir()), reverse=True):
-            if (v / "zipalign").is_file() and (v / "lib" / "apksigner.jar").is_file():
+            if (v / _ZIPALIGN).is_file() and (v / "lib" / "apksigner.jar").is_file():
                 return v
     raise FileNotFoundError("Android build-tools not found. Set FF7FS_BUILD_TOOLS.")
 
@@ -96,15 +100,69 @@ def apktool_jar() -> Path:
     raise FileNotFoundError("apktool.jar not found. Set FF7FS_APKTOOL_JAR.")
 
 
+def _ndk_prebuilt_dir() -> str:
+    """Host-specific NDK prebuilt directory name."""
+    if sys.platform == "win32":
+        return "windows-x86_64"
+    if sys.platform == "darwin":
+        return "darwin-x86_64"
+    return "linux-x86_64"
+
+
+def ndk_tool_bin(ndk: Path, tool: str) -> Path:
+    """Path to an NDK prebuilt tool, resolving the host wrapper suffix.
+
+    On Windows the NDK only ships target tools as .cmd wrapper scripts,
+    which must be invoked via cmd /c.
+    """
+    tool_path = (
+        ndk / "toolchains" / "llvm" / "prebuilt" / _ndk_prebuilt_dir() / "bin" / tool
+    )
+    if os.name == "nt":
+        for suffix in (".cmd", ".exe", ""):
+            cand = Path(str(tool_path) + suffix)
+            if cand.is_file():
+                return cand
+    return tool_path
+
+
+def ndk_tool_cmd(ndk: Path, tool: str) -> list[str]:
+    """Command list to invoke an NDK tool, prefixing cmd /c on Windows for .cmd wrappers."""
+    tool_path = ndk_tool_bin(ndk, tool)
+    if os.name == "nt" and str(tool_path).endswith(".cmd"):
+        return ["cmd", "/c", str(tool_path)]
+    return [str(tool_path)]
+
+
+def ndk_clang_bin(ndk: Path) -> Path:
+    """Path to aarch64-linux-android29-clang."""
+    return ndk_tool_bin(ndk, "aarch64-linux-android29-clang")
+
+
+def ndk_clang_cmd(ndk: Path) -> list[str]:
+    """Command list to invoke aarch64-linux-android29-clang."""
+    return ndk_tool_cmd(ndk, "aarch64-linux-android29-clang")
+
+
+def ndk_clangxx_bin(ndk: Path) -> Path:
+    """Path to aarch64-linux-android29-clang++."""
+    return ndk_tool_bin(ndk, "aarch64-linux-android29-clang++")
+
+
+def ndk_clangxx_cmd(ndk: Path) -> list[str]:
+    """Command list to invoke aarch64-linux-android29-clang++."""
+    return ndk_tool_cmd(ndk, "aarch64-linux-android29-clang++")
+
+
 def ndk_root() -> Path:
     env = _env_path("FF7FS_NDK_ROOT")
     for cand in (env, RUNTIME / "ndk"):
-        if cand and (cand / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin").is_dir():
+        if cand and (cand / "toolchains" / "llvm" / "prebuilt" / _ndk_prebuilt_dir() / "bin").is_dir():
             return cand
     sys_ndk = Path.home() / "android-sdk" / "ndk"
     if sys_ndk.is_dir():
         for v in sorted((d for d in sys_ndk.iterdir() if d.is_dir()), reverse=True):
-            if (v / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin").is_dir():
+            if (v / "toolchains" / "llvm" / "prebuilt" / _ndk_prebuilt_dir() / "bin").is_dir():
                 return v
     raise FileNotFoundError("Android NDK not found. Set FF7FS_NDK_ROOT.")
 

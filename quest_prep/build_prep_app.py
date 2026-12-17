@@ -232,14 +232,14 @@ def repo_members() -> dict[str, bytes]:
 def build_prep_lib(py_libs: dict[str, bytes]) -> bytes:
     """libff7fs_prep.so: NDK clang, CPython headers, linked to libpython3.14.so."""
     from quest_host.python_runtime import python_include_dir
-    clang = toolchain.ndk_root() / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin" / "aarch64-linux-android29-clang"
+    clang_cmd = toolchain.ndk_clang_cmd(toolchain.ndk_root())
     with tempfile.TemporaryDirectory(prefix="ff7fs_prep_jni_") as tmp_str:  # clang dislikes non-ASCII paths
         tmp = Path(tmp_str)
         shutil.copy2(JNI_SRC, tmp / JNI_SRC.name)
         shutil.copytree(python_include_dir(), tmp / "include")
         (tmp / "libpython3.14.so").write_bytes(py_libs["libpython3.14.so"])
         out = tmp / "libff7fs_prep.so"
-        subprocess.run([str(clang), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared",
+        subprocess.run([*clang_cmd, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared",
                         f"-I{tmp / 'include'}", str(tmp / JNI_SRC.name), f"-L{tmp}", "-lpython3.14", "-llog",
                         "-Wl,-soname,libff7fs_prep.so", "-Wl,--no-undefined", "-o", str(out)], check=True)
         return out.read_bytes()
@@ -294,7 +294,7 @@ def build_prep_app() -> Path:
                         "--min-sdk-version", str(MIN_SDK), "--target-sdk-version", str(TARGET_SDK)], check=True)
         classes = tmp / "classes"
         classes.mkdir()
-        cp = ":".join(str(p) for p in [jar, *local_libs])
+        cp = os.pathsep.join(str(p) for p in [jar, *local_libs])
         subprocess.run([str(jdk / "javac"), "--release", "11", "-Xlint:all,-options,-deprecation", "-Werror",
                         "-cp", cp, "-d", str(classes), *map(str, sources)], check=True)
         dex_dir = tmp / "dex"

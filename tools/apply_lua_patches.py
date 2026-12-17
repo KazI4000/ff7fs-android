@@ -93,8 +93,21 @@ def apply_unified_patch(orig_bytes: bytes, patch_bytes: bytes, label: str = "<pa
                     ops[-1] = (tag, _strip_eol(content))
                 i += 1
                 continue
-            tag = hline[:1]
+            # Read the tag from the line with its trailing EOL stripped. Patch
+            # files use CRLF; a wholly-empty context line can arrive as a bare
+            # "\r\n" (no leading space), which would otherwise make tag == "\r".
+            if hline.endswith("\r\n"):
+                _content = hline[:-2]
+            elif hline.endswith(("\n", "\r")):
+                _content = hline[:-1]
+            else:
+                _content = hline
+            tag = _content[:1] if _content else ""
             body = hline[1:]
+            if tag == "":
+                # Blank line inside a hunk => treat as an empty context line.
+                tag = " "
+                body = ""
             if tag == " ":
                 seen_old += 1
                 seen_new += 1
