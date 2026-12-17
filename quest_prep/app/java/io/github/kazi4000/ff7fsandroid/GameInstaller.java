@@ -71,6 +71,74 @@ public final class GameInstaller {
         return new Installed(signer, obb, info.versionName);
     }
 
+
+    /** Copies the currently installed non-OBB APK splits into backupDir before an update overwrites them. */
+    public static boolean backupCurrentInstall(Context ctx, File backupDir, Consumer<String> log) {
+        try {
+            PackageInfo info = ctx.getPackageManager().getPackageInfo(GAME, 0);
+            if (info == null || info.applicationInfo == null || info.applicationInfo.sourceDir == null) return false;
+            File baseSrc = new File(info.applicationInfo.sourceDir);
+            if (!baseSrc.isFile()) return false;
+            File tmpDir = new File(backupDir.getParentFile(), "backup_prev_tmp");
+            PrepBridge.deleteTree(tmpDir);
+            if (!tmpDir.mkdirs()) return false;
+            copyFile(baseSrc, new File(tmpDir, "base.apk"));
+            String[] names = info.applicationInfo.splitNames;
+            String[] dirs = info.applicationInfo.splitSourceDirs;
+            if (names != null && dirs != null) {
+                for (int i = 0; i < Math.min(names.length, dirs.length); i++) {
+                    if ("obbassets".equals(names[i])) continue;
+                    File s = new File(dirs[i]);
+                    if (s.isFile()) copyFile(s, new File(tmpDir, s.getName()));
+                }
+            }
+            String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(new java.util.Date());
+            String meta = (info.versionName != null ? info.versionName : "1.0.28") + " (" + stamp + ")";
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(new File(tmpDir, "backup_meta.txt"))) {
+                out.write(meta.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            PrepBridge.deleteTree(backupDir);
+            if (!tmpDir.renameTo(backupDir)) return false;
+            log.accept("Backed up previous game build: " + meta);
+            return true;
+        } catch (Exception e) {
+            log.accept("Note: skipped pre-update backup (" + e.getMessage() + ")");
+            return false;
+        }
+    }
+
+    public static List<File> listBackupSplits(File backupDir) {
+        List<File> out = new java.util.ArrayList<>();
+        if (backupDir == null || !backupDir.isDirectory()) return out;
+        File[] files = backupDir.listFiles();
+        if (files == null) return out;
+        for (File f : files) {
+            if (f.isFile() && f.getName().endsWith(".apk")) out.add(f);
+        }
+        return out;
+    }
+
+    public static String readBackupLabel(File backupDir) {
+        File meta = new File(backupDir, "backup_meta.txt");
+        if (!meta.isFile()) return null;
+        try (InputStream in = new FileInputStream(meta)) {
+            byte[] b = new byte[(int) Math.min(256, meta.length())];
+            int n = in.read(b);
+            return n > 0 ? new String(b, 0, n, java.nio.charset.StandardCharsets.UTF_8).trim() : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void copyFile(File src, File dst) throws IOException {
+        try (InputStream in = new FileInputStream(src);
+             OutputStream out = new java.io.FileOutputStream(dst)) {
+            byte[] buf = new byte[1 << 20];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+    }
+
     /** v1 + v2 + v3 signature, like the PC build (apksigner --min-sdk-version 25). */
     public static void sign(SigningKey key, File unsigned, File signed) throws Exception {
         ApkSigner.SignerConfig signer = new ApkSigner.SignerConfig.Builder(
