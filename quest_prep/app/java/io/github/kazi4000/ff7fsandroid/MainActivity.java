@@ -96,7 +96,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Style style;
     private Style.Step permStep, zipStep, keyStep, gameStep, spaceStep;
-    private Button buildBtn, revertBtn, openBtn, detailsBtn;
+    private Button buildBtn, backupNowBtn, revertBtn, openBtn, detailsBtn;
     static final File BACKUP_DIR = new File(FF7FS_DIR, "backup_prev");
     private TextView hintView, stageTitle, stageDetail, logView, mpStatusView;
     private Button mpSoloBtn, mpHostBtn, mpJoinBtn, updateBtn;
@@ -153,6 +153,10 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         buildBtn = style.button(this, "Build and install the game", true);
         buildBtn.setOnClickListener(v -> startBuild());
         column.addView(buildBtn, style.spaced(22));
+        backupNowBtn = style.button(this, "Back up current game build", false);
+        backupNowBtn.setVisibility(View.GONE);
+        backupNowBtn.setOnClickListener(v -> startManualBackup());
+        column.addView(backupNowBtn, style.spaced(10));
         revertBtn = style.button(this, "Revert to previous version", false);
         revertBtn.setVisibility(View.GONE);
         revertBtn.setOnClickListener(v -> confirmRevert());
@@ -469,6 +473,8 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         else if (ready) hintView.setText("Takes a few minutes. The first build also copies the DLC (about 3 GB).");
         else hintView.setText("Complete the steps above to continue.");
         openBtn.setVisibility(game != null && !busy && !blocked ? View.VISIBLE : View.GONE);
+        boolean canBackup = !busy && storage && game != null && !blocked;
+        backupNowBtn.setVisibility(canBackup ? View.VISIBLE : View.GONE);
         List<File> prevSplits = storage ? GameInstaller.listBackupSplits(BACKUP_DIR) : Collections.emptyList();
         boolean canRevert = !busy && !prevSplits.isEmpty() && installs && (game == null || !blocked);
         revertBtn.setVisibility(canRevert ? View.VISIBLE : View.GONE);
@@ -479,6 +485,27 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         refreshMp(storage);
     }
 
+
+    private void startManualBackup() {
+        if (busy || game == null || blocked) return;
+        busy = true;
+        lastResult = null;
+        progressCard.setVisibility(View.VISIBLE);
+        stageTitle.setText("Backing up current game build");
+        stageDetail.setText("Saving APK splits to Documents/FF7FS/backup_prev");
+        progressBar.setIndeterminate(true);
+        refresh();
+        new Thread(() -> {
+            boolean ok = GameInstaller.backupCurrentInstall(this, BACKUP_DIR, this::log);
+            ui.post(() -> {
+                busy = false;
+                progressBar.setIndeterminate(false);
+                progressCard.setVisibility(View.GONE);
+                refresh();
+                hintView.setText(ok ? "Backup saved. You can now revert anytime." : "Backup failed. Show details to see why.");
+            });
+        }, "ff7fs-backup").start();
+    }
 
     private void confirmRevert() {
         List<File> splits = GameInstaller.listBackupSplits(BACKUP_DIR);
