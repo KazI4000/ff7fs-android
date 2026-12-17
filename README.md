@@ -37,13 +37,12 @@ Quick Install (On-Device BYO Game Data Setup APK)
 
 > **⚠️ Multiplayer Alpha Warning:** Phone-to-phone multiplayer (**HOST**, **JOIN**, and relay connections) is currently in **early alpha**. You will very likely run into bugs, connection drops, and desyncs while netcode is being stabilized. Please report reproducible issues on the [Issues](https://github.com/KazI4000/ff7fs-android/issues) tab!
 >
-> **⚠ Extraction Mode Alpha Warning:** Solo PvE Extraction Mode (**PVE MODE**) is currently in **early alpha** and **has no objectives yet**—players are welcome to test it out and log any issues on the [GitHub Issues](https://github.com/KazI4000/ff7fs-android/issues) page!
+> **🎯 PvE Extraction Mode (v1.4.0+):** Tap **PVE MODE** on the Title screen to deploy into a PvE Recon Contract—eliminate the **HVT**, defeat **4 hostiles**, or open **3 supply chests** to unlock the Extraction Zone (`EZ`), survive the **45s exfil ambush hold** (+2 Bonus Samples for defeating the Ambush HVT), and extract for Gil, Moogle Medals, and Mastery XP.
 - **MULTIPLAYER:** Tap **MULTIPLAYER** on the Title screen (or check the active mode shown next to the version label) to switch between:
   - **SOLO:** Offline local play on `127.0.0.1:18080`.
   - **HOST:** Displays your device's detected Wi-Fi LAN and Tailscale IPv4 URLs (`http:<your-ip>:18080`) so other phones can connect directly with zero PC required.
   - **JOIN:** Opens a native Android input dialog (supporting keyboard & clipboard paste) to enter a host phone's IP or URL.
-- **PVE MODE / SOLO BR (Early Alpha):** Tap **PVE MODE** on the Title screen to test Solo PvE Extraction.
-  - **⚠ Early Alpha Notice:** Extraction Mode is currently in **early alpha** and **has no objectives yet**—players are welcome to visit and log any issues on the [GitHub Issues](https://github.com/KazI4000/ff7fs-android/issues) page.
+- **PVE MODE / SOLO BR (v1.4.0+):** Tap **PVE MODE** on the Title screen to toggle PvE Extraction contracts (**HVT**, **4 Kills**, or **3 Supply Chests** -> 45s Extraction Zone hold with Ambush wave) vs standard **SOLO BR**.
 - **UPDATE:** Tap **UPDATE** on the Title screen and choose **CHECK NOW** to query the latest signed GitHub release (TLS verified) and install updates via **FF7FS Android Setup**.
 
 ## How to Play Offline (Solo)
