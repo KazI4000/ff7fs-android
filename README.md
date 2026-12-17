@@ -33,7 +33,7 @@ Quick Install (On-Device BYO Game Data Setup APK)
 	• Note: The first build takes a few minutes and saves a signing key (ff7fs-game-key.p12) in your FF7FS folder—keep this file if you want to update the game in-place later without losing save data.
 4. Once finished, launch FINAL FANTASY VII THE FIRST SOLDIER from your app drawer. The embedded Python server starts automatically inside the app with no PC required (the very first launch takes ~10–15 seconds longer while it unpacks the local server).
 
-## In-Game Title Screen Controls (v1.1.0+)
+## In-Game Title Screen Controls (v1.4.0+)
 
 > **⚠️ Multiplayer Alpha Warning:** Phone-to-phone multiplayer (**HOST**, **JOIN**, and relay connections) is currently in **early alpha**. You will very likely run into bugs, connection drops, and desyncs while netcode is being stabilized. Please report reproducible issues on the [Issues](https://github.com/KazI4000/ff7fs-android/issues) tab!
 >
