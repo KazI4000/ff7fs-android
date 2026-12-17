@@ -1,8 +1,34 @@
 local M = {}
 function M.isEnabled() local f = io.open("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/pve_mode.flag", "r"); if f then f:close(); return true end; return false end
-function M.resetState() M._t, M._nh, M._air, M._land, M._zx, M._zy, M._et, M._ext, M._hvt, M._killHvt, M._done, M._bk, M._mk, M._pm, M._smp, M._boss, M._bTry, M._bNext, M._amb, M._ambTry, M._ambNext, M._ambHvt, M._ambSquad, M._l1, M._l2, M._bdr = 0, 0, false, false, 0, 0, 0, false, nil, false, false, nil, 0, nil, 1, false, 0, 0, false, 0, 0, nil, {}, nil, nil, nil end
+function M.resetState() M._t, M._nh, M._air, M._land, M._zx, M._zy, M._et, M._ext, M._hvt, M._killHvt, M._done, M._bk, M._mk, M._pm, M._smp, M._boss, M._bTry, M._bNext, M._amb, M._ambTry, M._ambNext, M._ambHvt, M._ambSquad, M._l1, M._l2, M._bdr, M._wp = 0, 0, false, false, 0, 0, 0, false, nil, false, false, nil, 0, nil, 1, false, 0, 0, false, 0, 0, nil, {}, nil, nil, nil end
 local function dir8(dx, dy) local d = (math.deg(math.atan(dy, dx)) + 360) % 360; local c = {"E","NE","N","NW","W","SW","S","SE"}; return c[(math.floor((d + 22.5) / 45) % 8) + 1] end
-local function turn(dx, dy, yaw) if not yaw then return "" end; local r = ((math.deg(math.atan(dy, dx)) - yaw + 540) % 360) - 180; return math.abs(r) < 18 and " ^" or (math.abs(r) > 150 and " v" or (r > 0 and " ->" or " <-")) end
+local function turn(dx, dy, yaw)
+	if not yaw then return "" end
+	local r = ((math.deg(math.atan(dy, dx)) - yaw + 540) % 360) - 180
+	if math.abs(r) < 20 then return " [WP: ▲ AHEAD]"
+	elseif math.abs(r) > 150 then return " [WP: ▼ BEHIND]"
+	elseif r > 0 then return string.format(" [WP: ▶ RIGHT %d°]", math.floor(r))
+	else return string.format(" [WP: ◀ LEFT %d°]", math.floor(-r)) end
+end
+local function updateWaypoint(wx, wy, wz, dM, dir, th, isOpen)
+	local ui = Global and Global.UIManager; if not ui then return end
+	pcall(function()
+		local pc = UEDataStore and UEDataStore.getPlayerController and UEDataStore.getPlayerController() or nil; if not isValid(pc) then return end
+		local W, S, T = import("WidgetTree"), import("CanvasPanelSlot"), import("TextBlock")
+		local root = ui:GetRootWidget() or (ui._uiTop and ui._uiTop:GetRootWidget()); if not root then return end
+		if not M._wp then
+			local tree = W.ConstructWidgetTree(root); M._wp = tree:ConstructWidget(T); root:AddChild(M._wp)
+			local sl = M._wp.Slot and Cast(S, M._wp.Slot); if sl then sl:SetAnchors(FAnchors(0, 0, 0, 0)); sl:SetAlignment(FVector2D(0.5, 0.5)); sl:SetSize(FVector2D(220, 32)) end
+		end
+		local scr = FVector2D(0, 0); local ok = pc.ProjectWorldLocationToScreen and pc:ProjectWorldLocationToScreen(FVector(wx, wy, wz + 180), scr, true)
+		local vx, vy = 1280, 720; pcall(function() local sz = pc:GetViewportSize(); if sz and sz.X > 100 then vx, vy = sz.X, sz.Y end end)
+		local sx, sy = (ok and scr and scr.X or (vx * 0.5)), (ok and scr and scr.Y or (vy * 0.22))
+		sx = math.max(90, math.min(vx - 90, sx)); sy = math.max(135, math.min(vy - 90, sy))
+		local sl = M._wp.Slot and Cast(S, M._wp.Slot); if sl then sl:SetPosition(FVector2D(sx, sy)) end
+		M._wp:SetText(FText.FromString(string.format("%s [EZ %dm %s]", isOpen and "◆" or "◇", dM, dir)))
+		M._wp:SetColorAndOpacity(FSlateColor(isOpen and FLinearColor(0.18, 0.96, 0.78, 0.98) or FLinearColor(0.98, 0.74, 0.20, 0.92)))
+	end)
+end
 local function hud(t, s, col) local ui = Global and Global.UIManager; if not ui then return end; pcall(function() if not M._l1 then local W, S, B, T = import("WidgetTree"), import("CanvasPanelSlot"), import("Border"), import("TextBlock"); local root = ui:GetRootWidget() or (ui._uiTop and ui._uiTop:GetRootWidget()); if not root then return end; local tree = W.ConstructWidgetTree(root); M._bdr = tree:ConstructWidget(B); M._bdr:SetBrushColor(FLinearColor(0.04, 0.07, 0.12, 0.78)); root:AddChild(M._bdr); local sl = M._bdr.Slot and Cast(S, M._bdr.Slot); if sl then sl:SetAnchors(FAnchors(0.5, 0, 0.5, 0)); sl:SetAlignment(FVector2D(0.5, 0)); sl:SetPosition(FVector2D(0, 68)); sl:SetSize(FVector2D(390, 60)) end; local vb = tree:ConstructWidget(import("VerticalBox")); M._bdr:AddChild(vb); M._l1 = tree:ConstructWidget(T); M._l2 = tree:ConstructWidget(T); vb:AddChild(M._l1); vb:AddChild(M._l2) end; if M._l1 then M._l1:SetText(FText.FromString(t)); if col then M._l1:SetColorAndOpacity(FSlateColor(col)) end end; if M._l2 then M._l2:SetText(FText.FromString(s)) end end) end
 local function alive(a) if not isValid(a) then return false end; local ok, d = pcall(function() return a.IsDead and a:IsDead() or a.bIsDead end); return not (ok and d) end
 local function boss(id) local ok = false; pcall(function() local gm = GameplayStatics.GetGameMode(UEDataStore.getWorldContext()); gm:GetBattleRule():DebugForceStartExtraMission(id, 0.0); ok = true end); return ok end
@@ -86,14 +112,14 @@ function M.tickBattle(bs, dt)
 	local pl = ps:GetCurrentCharacter(); local loc = isValid(pl) and pl:K2_GetActorLocation() or nil; if not loc then return end
 	if not M._land then
 		local mv = pl.CharacterMovement; if isValid(mv) and mv.IsMovingOnGround and not mv:IsMovingOnGround() then M._air=true; hud("INFILTRATING","Land to lock EZ"); return end
-		if M._air or M._t>15 then M._land, M._bNext = true, M._t+6; local s = math.floor(math.abs(loc.X)+math.abs(loc.Y)+os.clock()*1000); local a, d = ((s%360)/180)*math.pi, 25000+(s%7000); M._zx, M._zy = math.max(-45000,math.min(45000,loc.X+math.cos(a)*d)), math.max(-45000,math.min(45000,loc.Y+math.sin(a)*d)) else return end
+		if true then M._land, M._bNext = true, M._t+6; local s = math.floor(math.abs(loc.X)+math.abs(loc.Y)+os.clock()*1000); local a, d = ((s%360)/180)*math.pi, 9500+(s%5000); M._zx, M._zy = math.max(-45000,math.min(45000,loc.X+math.cos(a)*d)), math.max(-45000,math.min(45000,loc.Y+math.sin(a)*d)) else return end
 	end
 	if not M._boss and M._bTry<3 and rnd>=1 and M._t>=M._bNext then M._bTry=M._bTry+1; M._bNext=M._t+25; boss(({2,1,3})[M._bTry] or 2) end
 	local hd, hdir = scanHvt(ps, pl, loc); local pk = 0; pcall(function() pk = tonumber(bs._battlePlayerDataStore._killCount) or 0 end); if not M._bk then M._bk = pk end
 	local rk = math.max(0, pk-M._bk) + M._mk; M._smp = 1 + (M._killHvt and 2 or 0) + math.floor(rk/2); if not M._done and (M._killHvt or rk>=4) then M._done = true end
 	bs._ff7fsPveSamples, bs._ff7fsPveHvtCleared, bs._ff7fsActiveMatchEvent = M._smp, M._killHvt and 1 or 0, M._done and string.format("pve_m2_s%d_hvt%d",M._smp,M._killHvt and 1 or 0) or "pve_m2_incomplete"
 	local dx, dy = M._zx-loc.X, M._zy-loc.Y; local dCm = math.sqrt(dx*dx+dy*dy); local dM, dir = math.floor(dCm/100), dir8(dx,dy); local yaw; pcall(function() yaw = UEDataStore.getPlayerController():GetControlRotation().Yaw end); local th = turn(dx,dy,yaw)
-	if not M._done then if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("HVT OR %d/4 | %d SMPL",math.min(4,rk),M._smp), string.format("EZ %dm %s%s%s",dM,dir,th,hd and string.format(" | HVT %dm %s",hd,hdir) or ""), FLinearColor(0.95,0.68,0.18,0.92)) end; return end
+	updateWaypoint(M._zx, M._zy, loc.Z or 0, dM, dir, th, M._done); if not M._done then if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("HVT OR %d/4 | %d SMPL",math.min(4,rk),M._smp), string.format("EZ %dm %s%s%s",dM,dir,th,hd and string.format(" | HVT %dm %s",hd,hdir) or ""), FLinearColor(0.95,0.68,0.18,0.92)) end; return end
 	if dCm <= 3500 and not M._ext then
 		M._et = M._et + (dt or 0); local rem = math.max(0, math.ceil(45 - M._et)); if not M._amb and rem<=30 then M._amb=true; M._ambNext=M._t+2.5; summonAmbushWave(ps, pl, loc) end
 		local sq = 0; if M._amb then for _, a in ipairs(M._ambSquad or {}) do if alive(a) then sq = sq + 1 end end; if (not alive(M._ambHvt) or sq < 11) and M._t >= (M._ambNext or 0) then M._ambNext = M._t + 3.0; summonAmbushWave(ps, pl, loc); sq = 0; for _, a in ipairs(M._ambSquad or {}) do if alive(a) then sq = sq + 1 end end end end
@@ -102,5 +128,5 @@ function M.tickBattle(bs, dt)
 		if M._et>=45 then M._ext=true; hud(string.format("EXTRACTED! +%d SMPL",M._smp),"Returning to HQ...",FLinearColor(0.20,0.98,0.55,1.0)); pcall(bs.ff7fsSaveBattleResultSnapshot,bs,"pve_extracted",1); pcall(function() bs._scene:requestReturnLobby() end) end
 	else if M._et>0 and not M._ext then M._et=0 end; if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("EZ OPEN | %d SMPL",M._smp), string.format("EZ %dm %s%s",dM,dir,th), FLinearColor(0.18,0.88,0.96,0.95)) end end
 end
-function M.disposeBattle() M._t, M._l1, M._l2, M._bdr, M._hvt, M._ambHvt, M._ambSquad = nil, nil, nil, nil, nil, nil, nil end
+function M.disposeBattle() M._t, M._l1, M._l2, M._bdr, M._wp, M._hvt, M._ambHvt, M._ambSquad = nil, nil, nil, nil, nil, nil, nil end
 Global.ExtractionDirector = M; return M
