@@ -214,6 +214,26 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         mpCard.addView(mpRow, style.spaced(12));
         column.addView(mpCard, style.spaced(18));
 
+        LinearLayout saveCard = style.card(this);
+        TextView saveTitle = style.text(this, 16, Style.TEXT, Style.BOLD);
+        saveTitle.setText("Save Data Backup (Portable)");
+        saveCard.addView(saveTitle);
+        TextView saveHint = style.text(this, 12.5f, Style.MUTED, Typeface.DEFAULT);
+        saveHint.setText("Exports or restores your profile, cosmetics, Chocobo Farm, settings & signing key in Documents/FF7FS/.");
+        saveCard.addView(saveHint, style.spaced(6));
+        LinearLayout saveRow = new LinearLayout(this);
+        saveRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button exportSaveBtn = style.button(this, "Export Save Backup", false);
+        Button restoreSaveBtn = style.button(this, "Restore Save Backup", false);
+        exportSaveBtn.setOnClickListener(v -> exportPortableSave());
+        restoreSaveBtn.setOnClickListener(v -> promptRestorePortableSave());
+        LinearLayout.LayoutParams saveBtnLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        saveBtnLp.setMargins(style.dp(4), 0, style.dp(4), 0);
+        saveRow.addView(exportSaveBtn, saveBtnLp);
+        saveRow.addView(restoreSaveBtn, saveBtnLp);
+        saveCard.addView(saveRow, style.spaced(12));
+        column.addView(saveCard, style.spaced(18));
+
         LinearLayout sensCard = style.card(this);
         TextView sensTitle = style.text(this, 16, Style.TEXT, Style.BOLD);
         sensTitle.setText("Controls & Sensitivity");
@@ -1238,5 +1258,124 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         } catch (Exception e) {
             log("Failed to save ADS sensitivity: " + e.getMessage());
         }
+    }
+
+    private void exportPortableSave() {
+        if (!android.os.Environment.isExternalStorageManager()) { android.widget.Toast.makeText(this, "Grant file access first.", android.widget.Toast.LENGTH_SHORT).show(); return; }
+        FF7FS_DIR.mkdirs();
+        File userDir = new File(FF7FS_DIR, "userdata");
+        File settingsFile = new File(FF7FS_DIR, "settings.ini");
+        File keyFile = new File(FF7FS_DIR, KEY_BACKUP);
+        if (!userDir.isDirectory() && !settingsFile.isFile() && !keyFile.isFile()) {
+            android.widget.Toast.makeText(this, "No save data found yet. Launch the game once first.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String ts = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
+        File outZip = new File(FF7FS_DIR, "ff7fs-save-backup-" + ts + ".zip");
+        File latestZip = new File(FF7FS_DIR, "ff7fs-save-backup-latest.zip");
+        new Thread(() -> {
+            try {
+                try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(new FileOutputStream(outZip))) {
+                    int count = 0;
+                    if (userDir.isDirectory()) count += zipDirEntries(zos, userDir, "userdata/");
+                    if (settingsFile.isFile()) { zipSingleFile(zos, settingsFile, "settings.ini"); count++; }
+                    if (keyFile.isFile()) { zipSingleFile(zos, keyFile, KEY_BACKUP); count++; }
+                    if (count == 0) throw new IOException("Nothing to back up yet.");
+                }
+                java.nio.file.Files.copy(outZip.toPath(), latestZip.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                log("Exported portable save backup to " + outZip.getPath());
+                runOnUiThread(() -> new android.app.AlertDialog.Builder(this)
+                        .setTitle("Save Backup Exported")
+                        .setMessage("Saved to:\nDocuments/FF7FS/" + outZip.getName() + "\n\nKeep this ZIP safe to transfer your progress to another device.")
+                        .setPositiveButton("OK", null).show());
+            } catch (Exception e) {
+                log("Save export failed: " + e.getMessage());
+                runOnUiThread(() -> android.widget.Toast.makeText(this, "Save export failed: " + e.getMessage(), android.widget.Toast.LENGTH_SHORT).show());
+            }
+        }, "ff7fs-save-export").start();
+    }
+
+    private static int zipDirEntries(java.util.zip.ZipOutputStream zos, File dir, String prefix) throws IOException {
+        File[] files = dir.listFiles();
+        if (files == null) return 0;
+        int n = 0;
+        for (File f : files) {
+            if (f.getName().startsWith(".") || f.getName().endsWith(".tmp")) continue;
+            if (f.isDirectory()) n += zipDirEntries(zos, f, prefix + f.getName() + "/");
+            else if (f.isFile()) { zipSingleFile(zos, f, prefix + f.getName()); n++; }
+        }
+        return n;
+    }
+
+    private static void zipSingleFile(java.util.zip.ZipOutputStream zos, File file, String entryName) throws IOException {
+        zos.putNextEntry(new java.util.zip.ZipEntry(entryName));
+        try (java.io.FileInputStream fis = new java.io.FileInputStream(file)) {
+            byte[] buf = new byte[8192];
+            int r;
+            while ((r = fis.read(buf)) > 0) zos.write(buf, 0, r);
+        }
+        zos.closeEntry();
+    }
+
+    private void promptRestorePortableSave() {
+        if (!android.os.Environment.isExternalStorageManager()) { android.widget.Toast.makeText(this, "Grant file access first.", android.widget.Toast.LENGTH_SHORT).show(); return; }
+        java.util.List<File> backups = new java.util.ArrayList<>();
+        for (File dir : new File[]{FF7FS_DIR, new File(SDCARD, "Download")}) {
+            File[] list = dir.isDirectory() ? dir.listFiles((d, n) ->
+                    n.toLowerCase(Locale.ROOT).startsWith("ff7fs-save-backup-") && n.toLowerCase(Locale.ROOT).endsWith(".zip")) : null;
+            if (list != null) java.util.Collections.addAll(backups, list);
+        }
+        if (backups.isEmpty()) { android.widget.Toast.makeText(this, "No ff7fs-save-backup-*.zip found in Documents/FF7FS/ or Download/.", android.widget.Toast.LENGTH_SHORT).show(); return; }
+        java.util.Collections.sort(backups, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        String[] labels = new String[backups.size()];
+        for (int i = 0; i < backups.size(); i++) labels[i] = backups.get(i).getParentFile().getName() + "/" + backups.get(i).getName();
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Restore Save Backup")
+                .setItems(labels, (d, which) -> restorePortableSave(backups.get(which)))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void restorePortableSave(File zipFile) {
+        new Thread(() -> {
+            try {
+                FF7FS_DIR.mkdirs();
+                File userDir = new File(FF7FS_DIR, "userdata");
+                userDir.mkdirs();
+                int restored = 0;
+                try (java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(new java.io.FileInputStream(zipFile))) {
+                    java.util.zip.ZipEntry ze;
+                    byte[] buf = new byte[8192];
+                    while ((ze = zis.getNextEntry()) != null) {
+                        if (ze.isDirectory()) continue;
+                        String name = ze.getName().replace('\\', '/');
+                        if (name.contains("..")) continue;
+                        File out = (name.startsWith("userdata/") || name.equals("settings.ini") || name.equals(KEY_BACKUP))
+                                ? new File(FF7FS_DIR, name) : null;
+                        if (out == null) continue;
+                        if (out.getParentFile() != null) out.getParentFile().mkdirs();
+                        try (FileOutputStream fos = new FileOutputStream(out)) {
+                            int r;
+                            while ((r = zis.read(buf)) > 0) fos.write(buf, 0, r);
+                        }
+                        restored++;
+                    }
+                }
+                if (restored == 0) throw new IOException("No valid save files found in ZIP.");
+                try (FileOutputStream flag = new FileOutputStream(new File(userDir, ".restore_pending"))) { flag.write('1'); }
+                final int restoredCount = restored;
+                log("Restored " + restoredCount + " save file(s) from " + zipFile.getName());
+                runOnUiThread(() -> {
+                    loadAdsSensitivity();
+                    refresh();
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle("Save Backup Restored")
+                            .setMessage("Restored " + restoredCount + " file(s) from " + zipFile.getName() + ".\n\nClose the game if running, then tap Open the game to load your restored save.")
+                            .setPositiveButton("OK", null).show();
+                });
+            } catch (Exception e) {
+                log("Save restore failed: " + e.getMessage());
+                runOnUiThread(() -> android.widget.Toast.makeText(this, "Save restore failed: " + e.getMessage(), android.widget.Toast.LENGTH_SHORT).show());
+            }
+        }, "ff7fs-save-restore").start();
     }
 }

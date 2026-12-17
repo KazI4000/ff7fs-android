@@ -2,6 +2,14 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.3.9](https://github.com) — 2026-12-17
+
+### Added
+- **Portable Save Data Backup & Restore (`MainActivity.java`, `server/mp_db.py`):** Added **Export Save Backup** and **Restore Save Backup** controls in **FF7FS Android Setup** to export or restore player progression (`userdata/multiplayer.db` + `player.json`), `settings.ini`, and `ff7fs-game-key.p12` as portable `.zip` archives in `Documents/FF7FS/`, with automatic crash-safe SQLite mirroring and pending-restore import on game launch.
+
+### Fixed
+- **Multi-User & Work Profile Multiplayer Join (`patches/apk/patch_android.py`):** Replaced hardcoded `/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs` paths in `Ff7fsJoinDialog` with `Activity.getFilesDir()` so **JOIN** host URLs work reliably across secondary Android users, work profiles, and parallel spaces.
+
 
 ## [FF7FS Android Setup v1.2.8](https://github.com) — 2026-12-16
 

@@ -291,7 +291,7 @@ def build_prep_app() -> Path:
                 parts[-1] += 1
             ver_name = ".".join(str(x) for x in parts)
         except Exception:
-            ver_name = "1.3.6"
+            ver_name = "1.3.9"
         ver_name = os.environ.get("FF7FS_VERSION", ver_name).lstrip("v")
         vp = [int(x) for x in ver_name.split(".")]
         ver_code = vp[0] * 10000 + vp[1] * 100 + vp[2]

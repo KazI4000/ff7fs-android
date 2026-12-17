@@ -78,11 +78,70 @@ def check_server_password(supplied: str) -> bool:
     return secrets.compare_digest(str(supplied or "").strip(), expected)
 
 
+
+SHARED_USERDATA_DIR = "/sdcard/Documents/FF7FS/userdata"
+_last_mirror_ts = 0.0
+
+
+def _sync_from_shared_userdata() -> None:
+    try:
+        if os.path.abspath(DATA_DIR) == os.path.abspath(SHARED_USERDATA_DIR):
+            return
+        shared_db = os.path.join(SHARED_USERDATA_DIR, "multiplayer.db")
+        pending_flag = os.path.join(SHARED_USERDATA_DIR, ".restore_pending")
+        if not os.path.isfile(shared_db):
+            return
+        if os.path.exists(pending_flag) or not os.path.exists(DB_PATH):
+            import shutil
+            os.makedirs(DATA_DIR, exist_ok=True)
+            for fn in ("multiplayer.db", "player.json", "server_config.json"):
+                src = os.path.join(SHARED_USERDATA_DIR, fn)
+                if os.path.isfile(src):
+                    shutil.copy2(src, os.path.join(DATA_DIR, fn))
+            for wal_ext in ("-wal", "-shm"):
+                stale = DB_PATH + wal_ext
+                if os.path.exists(stale):
+                    try:
+                        os.remove(stale)
+                    except OSError:
+                        pass
+            if os.path.exists(pending_flag):
+                try:
+                    os.remove(pending_flag)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
+
+def _mirror_to_shared_userdata(conn: sqlite3.Connection) -> None:
+    global _last_mirror_ts
+    try:
+        if os.path.abspath(DATA_DIR) == os.path.abspath(SHARED_USERDATA_DIR):
+            return
+        now = time.monotonic()
+        if (now - _last_mirror_ts) < 2.0:
+            return
+        _last_mirror_ts = now
+        os.makedirs(SHARED_USERDATA_DIR, exist_ok=True)
+        tmp_db = os.path.join(SHARED_USERDATA_DIR, "multiplayer.db.tmp")
+        dst_db = os.path.join(SHARED_USERDATA_DIR, "multiplayer.db")
+        with sqlite3.connect(tmp_db) as dst:
+            conn.backup(dst)
+        os.replace(tmp_db, dst_db)
+        pj = os.path.join(DATA_DIR, "player.json")
+        if os.path.isfile(pj):
+            import shutil
+            shutil.copy2(pj, os.path.join(SHARED_USERDATA_DIR, "player.json"))
+    except Exception:
+        pass
+
 def _db() -> sqlite3.Connection:
     global _conn
     with _lock:
         if _conn is None:
             os.makedirs(DATA_DIR, exist_ok=True)
+            _sync_from_shared_userdata()
             _conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=15.0)
             _conn.row_factory = sqlite3.Row
             _conn.execute("PRAGMA journal_mode=WAL")
@@ -286,6 +345,7 @@ def save_account_state(player_id: int, state: dict) -> None:
             (json.dumps(state, ensure_ascii=False), int(player_id)),
         )
         conn.commit()
+        _mirror_to_shared_userdata(conn)
 
 
 def list_all_accounts() -> list[dict]:
