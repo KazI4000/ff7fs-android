@@ -37,10 +37,9 @@ RETIRED_PAKS = ("pakchunk9980_events-Android_ASTC_P.pak",)
 
 def build_host_lib() -> Path:
     from quest_host.python_runtime import python_include_dir
-    ndk_bin = toolchain.ndk_root() / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin"
-    clang = ndk_bin / "aarch64-linux-android29-clang"
-    if not clang.is_file():
-        raise FileNotFoundError(f"Missing NDK clang: {clang}")
+    clang_cmd = toolchain.ndk_clang_cmd(toolchain.ndk_root())
+    if not Path(clang_cmd[-1]).is_file():
+        raise FileNotFoundError(f"Missing NDK clang: {clang_cmd[-1]}")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     # clang/lld on Windows fail on non-ASCII paths (e.g. "Área de Trabalho"): build in %TEMP%.
     with tempfile.TemporaryDirectory(prefix="ff7fs_host_build_") as tmp_str:
@@ -49,7 +48,7 @@ def build_host_lib() -> Path:
         shutil.copytree(python_include_dir(), tmp / "include")
         out_tmp = tmp / HOST_LIB.name
         subprocess.run([
-            str(clang), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared",
+            *clang_cmd, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared",
             f"-I{tmp / 'include'}", str(tmp / SRC.name), "-landroid", "-llog", "-ldl",
             "-Wl,-soname,libff7fs_host.so", "-Wl,--no-undefined", "-o", str(out_tmp),
         ], check=True)

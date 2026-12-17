@@ -102,7 +102,7 @@ if __name__ == "__main__":
 def build_ooz_android() -> Path:
     out_arm64 = ROOT / "build" / "prep" / "libooz_arm64.so"
     out_arm64.parent.mkdir(parents=True, exist_ok=True)
-    clangxx = toolchain.ndk_root() / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin" / "aarch64-linux-android29-clang++"
+    clangxx_cmd = toolchain.ndk_clangxx_cmd(toolchain.ndk_root())
     with tempfile.TemporaryDirectory(prefix="ff7fs_ooz_arm64_") as tmp_str:
         tmp = Path(tmp_str)
         for rel, data in sources().items():
@@ -110,7 +110,7 @@ def build_ooz_android() -> Path:
             (tmp / rel).write_bytes(data)
         out_tmp = tmp / "libooz.so"
         subprocess.run([
-            str(clangxx), "-std=c++14", "-O2", "-w", "-fPIC", "-shared", "-static-libstdc++",
+            *clangxx_cmd, "-std=c++14", "-O2", "-w", "-fPIC", "-shared", "-static-libstdc++",
             "-fvisibility=hidden", f"-I{tmp}", *(str(tmp / n) for n in ("kraken.cpp", "lzna.cpp", "bitknit.cpp")),
             "-Wl,-soname,libooz.so", "-Wl,--no-undefined", "-o", str(out_tmp),
         ], check=True)
