@@ -88,6 +88,14 @@ funcionam com um build do PC.
 
 ---
 
+## Backup e Restauração Portátil de Dados Salvos (v1.3.9+)
+
+Seu progresso de jogador (`userdata/multiplayer.db` e `player.json`) é espelhado automaticamente em `Documents/FF7FS/userdata/` sempre que seu perfil é salvo:
+
+1. **Exportar um Backup Portátil:** Abra o **FF7FS Android Setup** e toque em **Export Save Backup** para criar um arquivo `.zip` com data e hora (`Documents/FF7FS/ff7fs-save-backup-YYYYMMDD-HHMMSS.zip`, além de `ff7fs-save-backup-latest.zip`) contendo o banco de dados de progresso, `settings.ini` e `ff7fs-game-key.p12`.
+2. **Transferir ou Restaurar em Qualquer Dispositivo:** Copie esse `.zip` para `Documents/FF7FS/` ou `Download/` no dispositivo Android de destino, abra o **FF7FS Android Setup** e toque em **Restore Save Backup**.
+3. **Carregar o Progresso Restaurado:** Feche o **FF7: The First Soldier** caso esteja aberto e toque em **Open the game** — o servidor embutido importa o progresso restaurado automaticamente ao iniciar.
+
 ## Estado e limitações
 
 O que funciona:
