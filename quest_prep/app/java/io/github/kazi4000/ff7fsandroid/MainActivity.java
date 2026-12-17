@@ -138,8 +138,8 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
 
         column.addView(header());
         TextView intro = style.text(this, 14.5f, Style.MUTED, Typeface.DEFAULT);
-        intro.setText("Builds the game for this device from your own copy of it (" + ZIP_NAME
-                + ", or a NoxPlayer backup of your install, in the Documents/FF7FS folder) and installs it. Nothing is downloaded: everything happens here, offline.");
+        intro.setText("Builds the game for this device from your own v1.0.28 backup (" + ZIP_NAME
+                + ", a .zip containing the XAPK + DLC, or a NoxPlayer .npbk backup in Download/ or Documents/FF7FS) and installs it offline.");
         column.addView(intro, style.spaced(14));
 
         LinearLayout steps = style.card(this);
@@ -628,15 +628,50 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         return zips[0];
     }
 
+    private static boolean zipContainsXapk(ZipFile z) {
+        if (z.getEntry(XAPK_MEMBER) != null) return true;
+        Enumeration<? extends java.util.zip.ZipEntry> entries = z.entries();
+        while (entries.hasMoreElements()) {
+            java.util.zip.ZipEntry entry = entries.nextElement();
+            if (entry.isDirectory()) continue;
+            String name = entry.getName();
+            if (name.startsWith("__MACOSX/")) continue;
+            if (name.toLowerCase(Locale.ROOT).endsWith(".xapk")) return true;
+        }
+        return false;
+    }
+
+    private static File findValidZipInDownloads() {
+        File dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        if (dlDir == null || !dlDir.isDirectory()) return null;
+        File[] files = dlDir.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (!f.isFile()) continue;
+            String lower = f.getName().toLowerCase(Locale.ROOT);
+            if (isBackup(lower)) return f;
+            if (lower.endsWith(".zip") && (lower.equals(ZIP_NAME) || (lower.contains("ff7fs") && f.length() > 1_000_000_000L))) {
+                try (ZipFile z = new ZipFile(f)) {
+                    if (zipContainsXapk(z)) return f;
+                } catch (IOException ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
     private static File findZip(String[] problem) {
         File candidate = findZipInDir(FF7FS_DIR, "Documents/FF7FS", problem);
         if (candidate == null && problem[0] == null && LEGACY_FF7FS_DIR.isDirectory()) {
             candidate = findZipInDir(LEGACY_FF7FS_DIR, "FF7FS", problem);
         }
+        if (candidate == null && problem[0] == null) {
+            candidate = findValidZipInDownloads();
+        }
         if (candidate == null) {
             if (problem[0] == null) {
-                problem[0] = "Copy " + ZIP_NAME + ", or a NoxPlayer backup (.npbk) of your install, into the "
-                        + "Documents/FF7FS folder of this device (see the README).";
+                problem[0] = "Place " + ZIP_NAME + " (or a NoxPlayer .npbk backup) in Download/ or Documents/FF7FS "
+                        + "— no PC extraction needed.";
             }
             return null;
         }
@@ -645,8 +680,8 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         // will report any problem during the build. Only a plain .zip needs the XAPK check.
         if (!isBackup(candidate.getName())) {
             try (ZipFile z = new ZipFile(candidate)) {
-                if (z.getEntry(XAPK_MEMBER) == null) {
-                    problem[0] = candidate.getName() + " does not contain " + XAPK_MEMBER + ".";
+                if (!zipContainsXapk(z)) {
+                    problem[0] = candidate.getName() + " does not contain a v1.0.28 .xapk file.";
                     return null;
                 }
             } catch (IOException e) {

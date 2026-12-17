@@ -123,18 +123,36 @@ def game_libs(prep_apk: zipfile.ZipFile) -> dict[str, bytes]:
     return {LIB_DIR + n: prep_apk.read(LIB_DIR + n) for n in names}
 
 
+def _dlc_rel_path(member_name: str) -> str | None:
+    if member_name.startswith("__MACOSX/"):
+        return None
+    if member_name.startswith(DLC_PREFIX):
+        return member_name
+    marker = "/" + DLC_PREFIX
+    idx = member_name.find(marker)
+    if idx >= 0:
+        return member_name[idx + 1 :]
+    return None
+
+
 def copy_dlc(zip_path: Path, obb: Path) -> dict:
     """PersistentDownloadDir/ of the user's zip into the game's OBB folder; files already there
     with the same size are kept, so an interrupted copy resumes."""
     with zipfile.ZipFile(zip_path) as z:
-        infos = [i for i in z.infolist() if not i.is_dir() and i.filename.startswith(DLC_PREFIX)]
-        if not infos:
+        dlc_entries = []
+        for i in z.infolist():
+            if i.is_dir():
+                continue
+            rel = _dlc_rel_path(i.filename)
+            if rel is not None:
+                dlc_entries.append((i, rel))
+        if not dlc_entries:
             raise FileNotFoundError(f"{zip_path.name} has no {DLC_PREFIX} (the DLC)")
-        total = sum(i.file_size for i in infos)
+        total = sum(i.file_size for i, _ in dlc_entries)
         done = kept = 0
         last = 0.0
-        for info in infos:
-            target = obb / info.filename
+        for info, rel_path in dlc_entries:
+            target = obb / rel_path
             if target.is_file() and target.stat().st_size == info.file_size:
                 kept += 1
                 done += info.file_size
