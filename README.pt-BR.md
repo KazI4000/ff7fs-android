@@ -1,4 +1,4 @@
-[![Support on Ko-fi](https://ko-fi.comgithubbutton_sm.svg)](https://ko-fi.comKazI4000)
+[![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/KazI4000)
 
 # FF7: The First Soldier — Preservação Offline para Meta Quest 3 (VR)
 
@@ -207,4 +207,4 @@ Square Enix Co., Ltd. e à Ateam Entertainment Inc.
 
 Este projeto de preservação é totalmente gratuito e de código aberto (**GPL-3.0**). Se quiser apoiar o desenvolvimento contínuo:
 
-- **Ko-fi:** [https://ko-fi.comKazI4000](https://ko-fi.comKazI4000)
+- **Ko-fi:** [https://ko-fi.com/KazI4000](https://ko-fi.com/KazI4000)

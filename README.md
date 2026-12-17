@@ -4,7 +4,7 @@
 
 # FF7: The First Soldier — Offline Preservation for Android
 
-[![Support on Ko-fi](https://ko-fi.comgithubbutton_sm.svg)](https://ko-fi.comKazI4000)
+[![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/KazI4000)
 
 > **AI Assistance Disclosure:** AI tools were used during the development of this project (including code generation, reverse-engineering analysis, and documentation). If you prefer not to use AI-assisted software, please take note before downloading or contributing.> 
 
@@ -92,7 +92,7 @@ You can play together across Android devices on the **same Wi-Fi network (LAN)**
 
 This preservation project is completely free, open-source (**GPL-3.0**), and includes zero copyrighted game files. If you'd like to support ongoing Android compatibility, multiplayer netcode, and PvE mode development:
 
-- **Ko-fi:** [https://ko-fi.comKazI4000](https://ko-fi.comKazI4000)
+- **Ko-fi:** [https://ko-fi.com/KazI4000](https://ko-fi.com/KazI4000)
 
 ## Changelog
 
