@@ -272,7 +272,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         updateBtn.setOnClickListener(v -> onUpdateClicked());
         updCard.addView(updateBtn, style.spaced(10));
         Button kofiBtn = style.button(this, "Support on Ko-fi", false);
-        kofiBtn.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://ko-fi.com/KazI4000"))));
+        kofiBtn.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://ko-fi.com/lewiskvincent95701"))));
         updCard.addView(kofiBtn, style.spaced(10));
         column.addView(updCard, style.spaced(18));
 
