@@ -80,6 +80,14 @@ You can play together across Android devices on the **same Wi-Fi network (LAN)**
 > - If **HOST** shows `http://<your-ip>:18080` or **JOIN** fails to open the dialog, update to **v1.2.4+** in **FF7FS Android Setup** and tap **Build and install the game** once to refresh the native binaries.
 > - To return to single-player offline mode at any time, tap **MULTIPLAYER** -> **SOLO** on the Title screen.
 
+## Portable Save Data Backup & Restore (v1.3.9+)
+
+Your player progression (`userdata/multiplayer.db` and `player.json`) is automatically mirrored to `Documents/FF7FS/userdata/` whenever your profile saves:
+
+1. **Export a Portable Backup:** Open **FF7FS Android Setup** and tap **Export Save Backup** to create a timestamped `.zip` archive (`Documents/FF7FS/ff7fs-save-backup-YYYYMMDD-HHMMSS.zip`, plus `ff7fs-save-backup-latest.zip`) containing your save database, `settings.ini`, and `ff7fs-game-key.p12`.
+2. **Transfer or Restore on Any Device:** Copy that `.zip` into `Documents/FF7FS/` or `Download/` on your target Android device, open **FF7FS Android Setup**, and tap **Restore Save Backup**.
+3. **Load Restored Progress:** Close **FF7: The First Soldier** if it is running, then tap **Open the game**—the embedded server imports your restored save automatically on startup.
+
 ## What Changed for Flatscreen Android
 - Disabled OpenXR/VR rendering, VR HUD hiding, and VR camera overrides (`patches/apk/patch_android.py`, `patches/lua/`).
 - Enabled standard third-person flatscreen camera, touch HUD, and Bluetooth/USB gamepad support (`settings.ini` defaults to `graphics_preset = high`).
