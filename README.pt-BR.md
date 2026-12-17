@@ -1,4 +1,4 @@
-[![Support on Ko-fi](https://ko-fi.com)](https://ko-fi.comKazI4000)
+[![Support on Ko-fi](https://ko-fi.comgithubbutton_sm.svg)](https://ko-fi.comKazI4000)
 
 # FF7: The First Soldier — Preservação Offline para Meta Quest 3 (VR)
 

@@ -4,7 +4,7 @@
 
 # FF7: The First Soldier — Offline Preservation for Android
 
-[![Support on Ko-fi](https://ko-fi.com)](https://ko-fi.comKazI4000)
+[![Support on Ko-fi](https://ko-fi.comgithubbutton_sm.svg)](https://ko-fi.comKazI4000)
 
 > **AI Assistance Disclosure:** AI tools were used during the development of this project (including code generation, reverse-engineering analysis, and documentation). If you prefer not to use AI-assisted software, please take note before downloading or contributing.> 
 
