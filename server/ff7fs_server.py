@@ -288,9 +288,9 @@ def _resolve_match_map_and_opts(
         # 4 total slots (1 human + 3 bots) so BR rounds & Extra Mission bosses stay active without storm-kill on load.
         bm_id = 2
         join_type = 1
-        max_players = 4
+        max_players = 75
         fill_bot = 1
-        print(f"         [PVE MODE] Launching solo PvE Extraction match on {target_map} (map_id={map_id}, max_players=4)", flush=True)
+        print(f"         [PVE MODE] Launching solo PvE Extraction match on {target_map} (map_id={map_id}, max_players=75)", flush=True)
 
     wait_sec = int(cfg.get("matching_wait_seconds", 30)) if is_multiplayer else 3
 
