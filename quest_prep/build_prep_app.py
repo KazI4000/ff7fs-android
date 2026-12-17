@@ -227,6 +227,10 @@ def repo_members() -> dict[str, bytes]:
         path = ROOT / rel
         if path.is_file() and not rel.endswith(REPO_SKIP_SUFFIXES) and "/app/" not in rel and "/java/" not in rel:
             members[rel] = path.read_bytes()
+    required = {"bootstrap/build_quest.py", "bootstrap/build_android.py", "quest_prep/prep_pipeline.py"}
+    missing = required - members.keys()
+    if missing:
+        raise RuntimeError(f"repo.tar missing required files: {sorted(missing)}")
     return members
 
 
