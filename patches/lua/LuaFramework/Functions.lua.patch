@@ -1,6 +1,6 @@
 --- a/LuaFramework/Functions.lua
 +++ b/LuaFramework/Functions.lua
-@@ -297,9 +297,114 @@
+@@ -297,9 +297,124 @@
  	return false
  end
  
@@ -8,7 +8,17 @@
 +-- slua sends callback errors to a C++ Log::Error that is stripped from Shipping builds,
 +-- so errors raised inside handler() callbacks are appended to files/ff7fs_lua.log on the device
 +-- (pulled by tools/pull_lua_log.ps1).
-+local FF7FS_LUA_LOG = "/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs_lua.log"
++function ff7fsGetFilesDir()
++	if _G._ff7fsCachedFilesDir then return _G._ff7fsCachedFilesDir end
++	local pkg, uid = "com.square_enix.android_googleplay.ff7fsww", 0
++	local cf = io.open("/proc/self/cmdline", "r")
++	if cf then local p = string.match(cf:read(256) or "", "^([%w%.%_]+)"); cf:close(); if p and p ~= "" then pkg = p end end
++	local sf = io.open("/proc/self/status", "r")
++	if sf then local u = tonumber(string.match(sf:read("*a") or "", "Uid:%s*(%d+)")); sf:close(); if u and u >= 100000 then uid = math.floor(u / 100000) end end
++	_G._ff7fsCachedFilesDir = (uid > 0) and string.format("/data/user/%d/%s/files", uid, pkg) or string.format("/data/data/%s/files", pkg)
++	return _G._ff7fsCachedFilesDir
++end
++local FF7FS_LUA_LOG = ff7fsGetFilesDir() .. "/ff7fs_lua.log"
 +local ff7fsReportedErrors = {}
 +
 +function ff7fsLog( message )

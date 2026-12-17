@@ -2,6 +2,16 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.4.0](https://github.com) — 2026-12-17
+
+### Added
+- **PvE Extraction Contract Objectives & Ambush Bonus (`mods/lua/System/ExtractionDirector.lua`):** Complete any contract (**HVT**, **4 Hostile Kills**, or **3 Supply Chests**) to unlock the Extraction Zone (`EZ`), survive the **45s exfil hold + 30s Ambush Wave**, and earn **+2 Bonus Samples** for defeating the Ambush HVT.
+- **Multi-User Lua Files Resolver (`ff7fsGetFilesDir()` in `Functions.lua.patch`):** Dynamically resolves `/data/user/<userId>/<pkg>/files` across Android primary users, secondary profiles, and work profiles for `pve_mode.flag`, `ff7fs_pending_result.json`, `ff7fs_lua.log`, and Title Screen triggers.
+
+### Changed
+- **Flatscreen Android Docs Sync:** Updated `ARCHITECTURE.md`, `docs/CONTROLS.md`, `docs/TROUBLESHOOTING.md`, and `README*.md` to document the flatscreen Android build pipeline, touch/gamepad controls, and PvE Extraction payouts.
+
+
 ## [FF7FS Android Setup v1.3.9](https://github.com) — 2026-12-17
 
 ### Added

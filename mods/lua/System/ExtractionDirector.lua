@@ -1,5 +1,6 @@
 local M = {}
-function M.isEnabled() local f = io.open("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/pve_mode.flag", "r"); if f then f:close(); return true end; return false end
+function M.isEnabled() local d = (type(ff7fsGetFilesDir) == "function" and ff7fsGetFilesDir()) or "/data/data/com.square_enix.android_googleplay.ff7fsww/files"
+	local f = io.open(d .. "/ff7fs/pve_mode.flag", "r"); if f then f:close(); return true end; return false end
 function M.resetState() M._t, M._nh, M._air, M._land, M._zx, M._zy, M._et, M._ext, M._hvt, M._killHvt, M._done, M._bk, M._mk, M._pm, M._smp, M._boss, M._bTry, M._bNext, M._amb, M._ambTry, M._ambNext, M._ambHvt, M._ambSquad, M._l1, M._l2, M._bdr, M._wp = 0, 0, false, false, 0, 0, 0, false, nil, false, false, nil, 0, nil, 1, false, 0, 0, false, 0, 0, nil, {}, nil, nil, nil end
 local function dir8(dx, dy) local d = (math.deg(math.atan(dy, dx)) + 360) % 360; local c = {"E","NE","N","NW","W","SW","S","SE"}; return c[(math.floor((d + 22.5) / 45) % 8) + 1] end
 local function turn(dx, dy, yaw)
@@ -117,7 +118,7 @@ function M.tickBattle(bs, dt)
 	if not M._boss and M._bTry<3 and rnd>=1 and M._t>=M._bNext then M._bTry=M._bTry+1; M._bNext=M._t+25; boss(({2,1,3})[M._bTry] or 2) end
 	local hd, hdir = scanHvt(ps, pl, loc); local pk = 0; pcall(function() pk = tonumber(bs._battlePlayerDataStore._killCount) or 0 end); if not M._bk then M._bk = pk end
 	local rk = math.max(0, pk-M._bk) + M._mk; M._smp = 1 + (M._killHvt and 2 or 0) + math.floor(rk/2); if not M._done and (M._killHvt or rk>=4) then M._done = true end
-	bs._ff7fsPveSamples, bs._ff7fsPveHvtCleared, bs._ff7fsActiveMatchEvent = M._smp, M._killHvt and 1 or 0, M._done and string.format("pve_m2_s%d_hvt%d",M._smp,M._killHvt and 1 or 0) or "pve_m2_incomplete"
+	bs._ff7fsPveSamples, bs._ff7fsPveHvtCleared, bs._ff7fsActiveMatchEvent = M._smp, (M._killHvt or M._ambHvtKilled) and 1 or 0, M._done and string.format("pve_m2_s%d_hvt%d",M._smp,(M._killHvt or M._ambHvtKilled) and 1 or 0) or "pve_m2_incomplete"
 	local dx, dy = M._zx-loc.X, M._zy-loc.Y; local dCm = math.sqrt(dx*dx+dy*dy); local dM, dir = math.floor(dCm/100), dir8(dx,dy); local yaw; pcall(function() yaw = UEDataStore.getPlayerController():GetControlRotation().Yaw end); local th = turn(dx,dy,yaw)
 	updateWaypoint(M._zx, M._zy, loc.Z or 0, dM, dir, th, M._done); if not M._done then if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("HVT OR %d/4 | %d SMPL",math.min(4,rk),M._smp), string.format("EZ %dm %s%s%s",dM,dir,th,hd and string.format(" | HVT %dm %s",hd,hdir) or ""), FLinearColor(0.95,0.68,0.18,0.92)) end; return end
 	if dCm <= 3500 and not M._ext then

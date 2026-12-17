@@ -1602,7 +1602,7 @@
 +			jsonEscape( rawScore )
 +		)
 +
-+		local path = "/data/user/0/com.square_enix.android_googleplay.ff7fsww/files/ff7fs_pending_result.json"
++		local path = ((type(ff7fsGetFilesDir) == "function" and ff7fsGetFilesDir()) or "/data/user/0/com.square_enix.android_googleplay.ff7fsww/files") .. "/ff7fs_pending_result.json"
 +		local f = io.open( path, "w" )
 +		if f then
 +			f:write( payload )
