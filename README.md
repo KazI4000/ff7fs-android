@@ -28,7 +28,7 @@ Offline preservation port of *Final Fantasy VII: The First Soldier* (v1.0.28) fo
 Quick Install (On-Device BYO Game Data Setup APK)
 
 1. Download ff7fs-android-setup.apk from the Releases page and install it on your Android device (Android 10+, arm64-v8a).
-2. Place your own v1.0.28 backup inside Documents/FF7FS/ on your device storage (legacy FF7FS/ is also detected automatically):
+2. Leave your v1.0.28 backup (`.zip` containing `ff7fs-1.0.28.xapk` and `PersistentDownloadDir/`, or a 64-bit `.npbk` / `.vmdk` backup) right in your device's `Download/` folder—no PC extraction, renaming, or manual folder creation required (`Documents/FF7FS/` and `FF7FS/` are also scanned).
 	• ff7fs-1.0.28-dlc.zip containing ff7fs-1.0.28.xapk and PersistentDownloadDir/ (the 35 DLC paks), or
 	• a 64-bit NoxPlayer backup (.npbk or extracted *-disk2.vmdk).
 3. Open FF7FS Android Setup, grant All Files Access and Install Unknown Apps permissions (the app will restart once after granting permissions), and tap Build and install the game.
