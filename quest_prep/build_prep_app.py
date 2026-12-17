@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -281,7 +282,23 @@ def build_prep_app() -> Path:
         for lib in libs:
             shutil.copy2(lib, tmp / lib.name)
             local_libs.append(tmp / lib.name)
-        shutil.copy2(APP_DIR / "AndroidManifest.xml", tmp / "AndroidManifest.xml")
+        m_txt = (APP_DIR / "AndroidManifest.xml").read_text(encoding="utf-8")
+        try:
+            desc = subprocess.check_output(["git", "describe", "--tags", "--long"], cwd=ROOT, text=True).strip()
+            tag, ahead, _ = desc.rsplit("-", 2)
+            parts = [int(x) for x in tag.lstrip("v").split(".")]
+            if int(ahead) > 0:
+                parts[-1] += 1
+            ver_name = ".".join(str(x) for x in parts)
+        except Exception:
+            ver_name = "1.3.6"
+        ver_name = os.environ.get("FF7FS_VERSION", ver_name).lstrip("v")
+        vp = [int(x) for x in ver_name.split(".")]
+        ver_code = vp[0] * 10000 + vp[1] * 100 + vp[2]
+        m_txt = re.sub(r'android:versionCode="\d+"', f'android:versionCode="{ver_code}"', m_txt)
+        m_txt = re.sub(r'android:versionName="[^"]+"', f'android:versionName="{ver_name}"', m_txt)
+        (tmp / "AndroidManifest.xml").write_text(m_txt, encoding="utf-8")
+        print(f"[build_prep_app] versionName={ver_name} versionCode={ver_code}")
         icon = tmp / "res" / "mipmap-xxxhdpi" / "ic_launcher.png"
         icon.parent.mkdir(parents=True)
         icon.write_bytes(icon_png)
