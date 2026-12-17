@@ -640,17 +640,21 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             }
             return null;
         }
-        File[] zips = new File[] {candidate};
-        try (ZipFile z = new ZipFile(zips[0])) {
-            if (z.getEntry(XAPK_MEMBER) == null) {
-                problem[0] = zips[0].getName() + " does not contain " + XAPK_MEMBER + ".";
+        // A NoxPlayer backup (.npbk/.vmdk) is a 7z archive, not a zip: do not validate it with
+        // ZipFile here. It is read later by the Python pipeline (from_backup / NoxBackup), which
+        // will report any problem during the build. Only a plain .zip needs the XAPK check.
+        if (!isBackup(candidate.getName())) {
+            try (ZipFile z = new ZipFile(candidate)) {
+                if (z.getEntry(XAPK_MEMBER) == null) {
+                    problem[0] = candidate.getName() + " does not contain " + XAPK_MEMBER + ".";
+                    return null;
+                }
+            } catch (IOException e) {
+                problem[0] = candidate.getName() + " cannot be read: " + e.getMessage();
                 return null;
             }
-        } catch (IOException e) {
-            problem[0] = zips[0].getName() + " cannot be read: " + e.getMessage();
-            return null;
         }
-        return zips[0];
+        return candidate;
     }
 
     private File appKeyFile() {
