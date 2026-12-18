@@ -2,6 +2,15 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.4.1](https://github.com) — 2026-12-18
+
+### Fixed
+- **On-Screen Touch Controls by Default (`DefaultHudLayout.lua`, `UserSettings.lua`, `settings.ini`):** Fixed missing touch controls (melee attack button, virtual stick, jump, and combat HUD widgets) on first launch and in Standard/Tutorial modes when no custom HUD profile was saved yet (fixes #8). External gamepad users who want to hide touch buttons can still set `hide_touch_controls = true` in `settings.ini`.
+- **PvE Extraction Zone & Performance (`mods/lua/System/ExtractionDirector.lua`):** Spawned the Extraction Zone (`EZ`) at the landing zone with a nearby hostile patrol warp, throttled HVT/waypoint polling and `pve_mode.flag` checks, and cleaned up custom HUD widgets on battle reset/dispose.
+- **Prep Pipeline Imports (`quest_prep/game_apks.py`, `quest_prep/prep_pipeline.py`):** Updated stale `build_quest` references to `build_android` and fixed DLC file-count reporting in `copy_dlc()`.
+
+> **Note:** If you already saved a HUD layout on an earlier build where touch buttons were off-screen, open **Options -> Customize Layout** and tap **Reset -> Save** after updating.
+
 ## [FF7FS Android Setup v1.4.0](https://github.com) — 2026-12-17
 
 ### Added
