@@ -96,7 +96,7 @@ def build_unsigned_splits(splits: dict[str, Path], libue4: bytes, libs: dict[str
 
 def main() -> int:
     """PC check: the same inputs as bootstrap/build_quest.py's APK stage, from an existing build/."""
-    from bootstrap import build_quest
+    from bootstrap import build_android as build_quest
     from bootstrap.extract_keys import find_xapk
     from quest_prep.prep_tools import run_dextool
     xapk = find_xapk()

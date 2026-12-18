@@ -168,7 +168,7 @@ def copy_dlc(zip_path: Path, obb: Path) -> dict:
                         progress(4, f"{done >> 20} / {total >> 20} MB")
             part.replace(target)
     share_with_game(obb / DLC_PREFIX.rstrip("/"))
-    return {"files": len(infos), "kept": kept, "bytes": total}
+    return {"files": len(dlc_entries), "kept": kept, "bytes": total}
 
 
 def from_backup(backup: Path, obb: Path) -> dict:
@@ -230,7 +230,7 @@ def run(prep_apk_path: Path, zip_path: Path, obb: Path | None, full: bool, debug
 
     progress(0, f"reading {zip_path.name}")
     dlc = from_backup(zip_path, obb) if backup else None
-    from bootstrap import build_quest
+    from bootstrap import build_android as build_quest
     from bootstrap.extract_keys import find_xapk
     xapk = find_xapk()
 
