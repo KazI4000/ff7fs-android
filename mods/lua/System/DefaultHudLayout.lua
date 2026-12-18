@@ -37,7 +37,16 @@ local HIDDEN_TOUCH_PARTS = {
 
 local DESIGN_MAX_X = 1280.0
 
+function M.shouldHideTouchControls()
+	local okUs, userSettings = pcall( require, "System/UserSettings" )
+	if okUs and type( userSettings ) == "table" and userSettings.get ~= nil then
+		return userSettings.get( "hud", "hide_touch_controls", false ) == true
+	end
+	return false
+end
+
 function M.isEmptyLayout( partsData )
+	if not M.shouldHideTouchControls() then return false end
 	if type( partsData ) ~= "table" then return true end
 	for viewName, viewData in pairs( partsData ) do
 		if viewName ~= "categoryVersion" and type( viewData ) == "table" then

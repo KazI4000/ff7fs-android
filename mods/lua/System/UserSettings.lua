@@ -32,6 +32,7 @@ local DEFAULTS = {
 		fps_font_size = 28,
 		fps_position = "top_right",
 		fps_show_ms = false,
+		hide_touch_controls = false,
 	},
 	audio = {
 		volume_master = 100,
