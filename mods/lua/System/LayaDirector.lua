@@ -13,6 +13,7 @@
 -- When toggled OFF from the Lobby "Laya" switch, zero Laya logic runs and the game behaves 100% vanilla.
 --
 -----------------------------------------------------
+pcall( require, "System/ErrorReporter" )
 Global.LayaDirector = Global.LayaDirector or {}
 local M = Global.LayaDirector
 
@@ -4857,7 +4858,7 @@ function M.tickBattle( bs, dt, enableCompanion )
 			if bs == nil or clk >= ( bs._ff7fsAiErrLogNext or 0 ) then
 				if bs ~= nil then bs._ff7fsAiErrLogNext = clk + 5.0 end
 				pcall( ff7fsLog, "[LayaPlayerBot] ERR: " .. tostring( errC ) )
-				emitTeleEvent( bs, "LUA_ERR", tostring( errC ), { src = "PlayerBot" } )
+				if Global.FF7FS_ReportError then Global.FF7FS_ReportError( "PlayerBot", errC, debug and debug.traceback and debug.traceback( "", 2 ) or "" ) else emitTeleEvent( bs, "LUA_ERR", tostring( errC ), { src = "PlayerBot" } ) end
 			end
 		end
 	else

@@ -1023,6 +1023,15 @@ async def handle_any(request: web.Request):
         import traceback as _tb
         tb_txt = f"[{datetime.datetime.now(datetime.timezone.utc).isoformat()}] {request.method} {request.path_qs}\n" + _tb.format_exc()
         print(f"         !! HTTP 500 on {request.path_qs}: {exc}\n{tb_txt}", flush=True)
+        try:
+            import threading as _thr
+            _thr.Thread(
+                target=_submit_anonymous_github_issue,
+                args=("server-500", f"{request.method} {request.path}: {exc}", tb_txt, "1.4.2"),
+                daemon=True,
+            ).start()
+        except Exception:
+            pass
         for _diag_dir in (
             "/sdcard/Android/data/com.square_enix.android_googleplay.ff7fsww/files",
             LOG_DIR,
@@ -1042,9 +1051,110 @@ async def handle_any(request: web.Request):
 
 
 
+
+_REPORT_TIMESTAMPS = []
+_SEEN_FINGERPRINTS = set()
+
+def _scrub_sensitive_text(text: str) -> str:
+    import re as _re
+    s = str(text or '')
+    s = _re.sub(r'github_pat_[A-Za-z0-9_]+', '<redacted_token>', s)
+    s = _re.sub(r'(?i)(authorization\s*:\s*bearer\s+)\S+', r'\1<redacted_token>', s)
+    s = _re.sub(r'(?i)(st_session|shared_token|session_id|chat_password|ff7fs_uuid)([\x22\x27=:\s]+)[^\s\x22\x27,;{}]+', r'\1\2<redacted>', s)
+    s = _re.sub(r'\b(?:\d{1,3}\.){3}\d{1,3}\b', '<ip>', s)
+    s = _re.sub(r'/(?:home|Users|data/user/\d+|data/data|sdcard)/[^\s:\x27\x22)]+', '<path>', s)
+    s = _re.sub(r'[A-Za-z]:\\[^\s:\x27\x22)]+', '<path>', s)
+    return s
+
+def _submit_anonymous_github_issue(category: str, message: str, trace: str = "", version: str = "1.4.2") -> dict:
+    category = _scrub_sensitive_text(category)[:48] or "runtime"
+    message = _scrub_sensitive_text(message)
+    trace = _scrub_sensitive_text(trace)
+    version = _scrub_sensitive_text(version)[:24] or "1.4.2"
+    import hashlib, json, os, time, urllib.request
+    token = os.environ.get("FF7FS_GITHUB_TOKEN", "").strip()
+    repo = os.environ.get("FF7FS_GITHUB_REPO", "KazI4000/ff7fs-android").strip()
+    if not token:
+        return {"ok": False, "error": "FF7FS_GITHUB_TOKEN not configured"}
+    now = time.time()
+    _REPORT_TIMESTAMPS[:] = [t for t in _REPORT_TIMESTAMPS if now - t < 3600]
+    if len(_REPORT_TIMESTAMPS) >= 5:
+        return {"ok": False, "error": "rate_limited"}
+    fp = hashlib.sha256(f"{category}|{message[:200]}|{trace[:500]}".encode()).hexdigest()[:12]
+    if fp in _SEEN_FINGERPRINTS:
+        return {"ok": True, "deduplicated": True, "fingerprint": fp}
+    body_md = (
+        f"### Automated Anonymous Error Report (`{fp}`)\n"
+        f"- **Version:** `{version}`\n"
+        f"- **Category:** `{category}`\n\n"
+        f"#### Summary\n```\n{message[:1000]}\n```\n\n"
+        f"#### Stack Trace / Context\n```\n{trace[:4000]}\n```\n"
+    )
+    payload = json.dumps({
+        "title": f"[Auto-Report] [{category}] {message.splitlines()[0][:72]} ({fp})",
+        "body": body_md,
+        "labels": ["bug", "auto-report"],
+    }).encode("utf-8")
+    api_url = "https" + "://api." + "github" + ".com/repos/" + repo + "/issues"
+    req = urllib.request.Request(
+        api_url,
+        data=payload,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "ff7fs-android-relay",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            created = json.loads(resp.read().decode("utf-8"))
+            _REPORT_TIMESTAMPS.append(now)
+            _SEEN_FINGERPRINTS.add(fp)
+            return {"ok": True, "issue_number": created.get("number"), "fingerprint": fp}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
 def _handle_ff7fs_aux_route(request: web.Request, raw: bytes):
     """Clean-room JSON handlers for server discovery and cross-device crosshair sync."""
     path = request.path.rstrip("/")
+    if path == "/ff7fs/status":
+        online_cnt = len(STATE.get("ws_clients") or ())
+        try:
+            if hasattr(mp_db, "list_active_sessions"):
+                online_cnt = max(online_cnt, len(mp_db.list_active_sessions(max_age_sec=180)))
+        except Exception:
+            pass
+        matches_cnt = 0
+        try:
+            if hasattr(mp_state, "ACTIVE_MATCHES"):
+                matches_cnt = len(mp_state.ACTIVE_MATCHES)
+        except Exception:
+            pass
+        return web.json_response({
+            "ok": True,
+            "players_online": int(online_cnt),
+            "active_matches": int(matches_cnt),
+            "version": "1.4.2",
+        })
+
+    if path == "/ff7fs/report_error":
+        import json as _json
+        try:
+            body = _json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        res = _submit_anonymous_github_issue(
+            category=str(body.get("category") or "runtime"),
+            message=str(body.get("message") or "Unknown error"),
+            trace=str(body.get("trace") or ""),
+            version=str(body.get("version") or "1.4.2"),
+        )
+        return web.json_response(res)
+
     if path == "/ff7fs/account":
         body = data if isinstance(locals().get("data"), dict) else {}
         import hashlib
@@ -1393,6 +1503,19 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
             ):
                 detail = str(jbody.get("detail") or "")
                 print(f"         [TELE:{ev}] pid={pid} {detail}", flush=True)
+                if ev == "LUA_ERR" or kind == "client_error":
+                    try:
+                        import threading as _thr
+                        _src = str(jbody.get("src") or "LuaClient")
+                        _tr = str(jbody.get("trace") or "")
+                        _ver = str(jbody.get("version") or "1.4.2")
+                        _thr.Thread(
+                            target=_submit_anonymous_github_issue,
+                            args=("lua-client", f"[{_src}] {detail}", _tr, _ver),
+                            daemon=True,
+                        ).start()
+                    except Exception:
+                        pass
         except Exception as exc:
             print(f"         [TELEMETRY] write err: {exc}", flush=True)
         return web.json_response({"ok": True})

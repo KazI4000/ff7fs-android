@@ -966,10 +966,101 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         form.setPadding(pad, style.dp(8), pad, 0);
 
         EditText urlInput = new EditText(this);
-        urlInput.setHint("Host URL (e.g. http://100.x.y.z:18080)");
+        urlInput.setHint("Host URL (e.g. http://145.241.240.124:18080)");
         urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         urlInput.setText(prevUrl);
+
+        TextView statusLine = style.text(this, 13f, Style.MUTED, Style.MEDIUM);
+        statusLine.setText("● Enter a server URL or tap Oracle Public Relay");
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusLp.topMargin = style.dp(6);
+        statusLp.bottomMargin = style.dp(8);
+
+        final int[] probeGen = new int[] { 0 };
+        Runnable probeServer = () -> {
+            String rawUrl = urlInput.getText().toString().trim();
+            if (rawUrl.isEmpty() || rawUrl.equals("http://") || rawUrl.equals("https://")) {
+                statusLine.setTextColor(Style.MUTED);
+                statusLine.setText("● Enter a server URL or tap Oracle Public Relay");
+                return;
+            }
+            final String base = (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://"))
+                    ? ("http://" + rawUrl) : rawUrl;
+            final String cleanBase = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+            final int gen = ++probeGen[0];
+            statusLine.setTextColor(Style.WARN);
+            statusLine.setText("● Checking " + cleanBase + " ...");
+            new Thread(() -> {
+                long t0 = android.os.SystemClock.elapsedRealtime();
+                HttpURLConnection conn = null;
+                try {
+                    java.net.URL u = new java.net.URL(cleanBase + "/ff7fs/status");
+                    conn = (HttpURLConnection) u.openConnection();
+                    conn.setConnectTimeout(3500);
+                    conn.setReadTimeout(3500);
+                    conn.setRequestMethod("GET");
+                    int code = conn.getResponseCode();
+                    long ms = android.os.SystemClock.elapsedRealtime() - t0;
+                    if (code >= 200 && code < 300) {
+                        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                        try (InputStream is = new BufferedInputStream(conn.getInputStream())) {
+                            byte[] buf = new byte[512];
+                            int r;
+                            while ((r = is.read(buf)) != -1) bos.write(buf, 0, r);
+                        }
+                        JSONObject js = new JSONObject(bos.toString("UTF-8"));
+                        int online = js.optInt("players_online", 0);
+                        int matches = js.optInt("active_matches", 0);
+                        String ver = js.optString("version", "");
+                        String verTag = ver.isEmpty() ? "" : (" · v" + ver);
+                        runOnUiThread(() -> {
+                            if (probeGen[0] != gen) return;
+                            statusLine.setTextColor(Style.ACCENT);
+                            statusLine.setText("● Online (" + ms + " ms · " + online + " online, " + matches + " match" + (matches == 1 ? "" : "es") + verTag + ")");
+                        });
+                    } else {
+                        runOnUiThread(() -> {
+                            if (probeGen[0] != gen) return;
+                            statusLine.setTextColor(Style.ERROR);
+                            statusLine.setText("● Server responded HTTP " + code);
+                        });
+                    }
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        if (probeGen[0] != gen) return;
+                        statusLine.setTextColor(Style.ERROR);
+                        statusLine.setText("● Unreachable (" + e.getClass().getSimpleName() + ")");
+                    });
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }).start();
+        };
+
+        Button oraclePresetBtn = style.button(this, "Use Oracle Public Relay (145.241.240.124:18080)", false);
+        oraclePresetBtn.setOnClickListener(v -> {
+            urlInput.setText("http" + "://145.241.240.124:18080");
+            urlInput.setSelection(urlInput.getText().length());
+            probeServer.run();
+        });
+        LinearLayout.LayoutParams presetLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        presetLp.bottomMargin = style.dp(8);
+
+        Button testBtn = style.button(this, "Test Server Connection", false);
+        testBtn.setOnClickListener(v -> probeServer.run());
+        LinearLayout.LayoutParams testLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        testLp.bottomMargin = style.dp(8);
+
+        form.addView(oraclePresetBtn, presetLp);
         form.addView(urlInput);
+        form.addView(statusLine, statusLp);
+        form.addView(testBtn, testLp);
+        if (prevUrl != null && prevUrl.length() > 8) {
+            probeServer.run();
+        }
 
         EditText userInput = new EditText(this);
         userInput.setHint("Player / Account Name (optional)");
