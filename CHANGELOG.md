@@ -2,6 +2,16 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.4.2](https://github.com) — 2026-12-20
+
+### Added
+- **Phase 1–3 Server Parity & UDP LAN Discovery (`server/ff7fs_server.py`, `server/lobby.py`, `server/combat_rules.py`, `server/bot_balancer.py`, `server/match_progression.py`):** Added `/ff7fs/server`, `/ff7fs/account` (`psess-*`), `/ff7fs/profile/{export,import}`, `/ff7fs/crosshairs/{get,put}`, `home_background` XMPP stanzas, `PRESERVED_EVENT_IDS`, authoritative match rule modules, and UDP LAN discovery (`FF7FS-PROBE?`).
+- **Offline Match Config & `.apkm` Split-Bundle Support (`settings.ini`, `quest_prep/game_apks.py`):** Exposed bot, zone, and monster settings in `settings.ini`, wired them into `/ff7fs/server` and `laya_brain` presets, and added on-device `.apkm` normalization alongside `.xapk`.
+- **Offline Loopback Integration Suite (`tests/`):** Added a self-contained `127.0.0.1` loopback integration test suite verifying server endpoints and match flows.
+
+### Fixed
+- **Slums Chocobo NavMesh & ListenServer Streaming:** Restored `RecastNavMeshDataChunk_3` (`Default` navmesh) with `StRecastNavMeshDefault=Static` so `CallChocobo` spawns reliably on `MidgarSlumS4`, and skipped `Streaming` sublevels on ListenServer hosts.
+
 ## [FF7FS Android Setup v1.4.1](https://github.com) — 2026-12-18
 
 ### Fixed
