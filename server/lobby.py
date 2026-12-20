@@ -2879,3 +2879,16 @@ def result_seek(req):
 def result_finish(req):
     _PENDING_RESULT.pop(player_db.current_player_id(), None)
     return {"moogle_shop_type": 0}
+
+
+@route("/ff7fs/home_background")
+def ff7fs_home_background(body: dict) -> dict:
+    state = player_db.load()
+    try:
+        bg_id = int((body or {}).get("home_background_id", state.get("home_background_id", 1)))
+    except (TypeError, ValueError):
+        bg_id = 1
+    bg_id = max(1, min(13, bg_id))
+    state["home_background_id"] = bg_id
+    player_db.save()
+    return {"result": 0, "home_background_id": bg_id}

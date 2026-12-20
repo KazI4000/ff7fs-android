@@ -33,6 +33,7 @@ import mp_db
 import mp_state
 import ninja_codec
 import player_db
+import combat_rules
 
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 LOG_DIR = os.environ.get("FF7FS_LOG_DIR") or os.path.join(PROJECT_ROOT, "userdata", "logs")
@@ -1037,8 +1038,75 @@ async def handle_any(request: web.Request):
         _current_session_id.reset(sid_ctx)
 
 
+
+def _handle_ff7fs_aux_route(request: web.Request, raw: bytes):
+    """Clean-room JSON handlers for server discovery and cross-device crosshair sync."""
+    path = request.path.rstrip("/")
+    if request.method == "GET" and path == "/ff7fs/server":
+        cfg = mp_db.get_server_config()
+        host_hdr = request.headers.get("Host", "127.0.0.1")
+        sid = player_db.server_scope_id(f"http://{host_hdr}")
+        return web.json_response({
+            "ok": True,
+            "server_id": sid,
+            "version": "1.0.28-cleanroom",
+            "protocol": 2,
+            "crosshairs_version": 1,
+            "server_time_utc": int(time.time()),
+            "mode": str(cfg.get("server_mode", "SOLO")),
+        })
+
+    if request.method == "POST" and path in ("/ff7fs/crosshairs/get", "/ff7fs/crosshairs/put"):
+        try:
+            payload = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+        state = player_db.load()
+        cur = state.setdefault("crosshairs", {"mode": "controller", "active": 0, "profiles": [], "rev": 0, "updated_at": 0})
+        if path.endswith("/get"):
+            return web.json_response({"ok": True, "crosshairs": cur})
+
+        # PUT: sanitize up to 12 profiles and resolve conflicts via relative age
+        incoming = payload.get("crosshairs") if isinstance(payload.get("crosshairs"), dict) else payload
+        profiles = incoming.get("profiles") if isinstance(incoming.get("profiles"), list) else []
+        clean_profiles = [p for p in profiles[:12] if isinstance(p, dict)]
+        now_ts = int(time.time())
+        try:
+            age_sec = max(0, int(payload.get("age", 0)))
+        except (TypeError, ValueError):
+            age_sec = 0
+        candidate_ts = max(0, now_ts - age_sec)
+        if candidate_ts >= int(cur.get("updated_at", 0)) or int(cur.get("rev", 0)) == 0:
+            cur["mode"] = str(incoming.get("mode", cur.get("mode", "controller")))[:32]
+            cur["active"] = max(0, min(11, int(incoming.get("active", 0) or 0)))
+            cur["profiles"] = clean_profiles
+            cur["rev"] = int(cur.get("rev", 0)) + 1
+            cur["updated_at"] = now_ts
+            player_db.save()
+        return web.json_response({"ok": True, "crosshairs": cur})
+
+
+    if request.method == "POST" and path == "/mp/combat/validate":
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+        ok, reason = combat_rules.validate_projectile_hit(
+            tuple(body.get("muzzle", (0.0, 0.0, 0.0))),
+            tuple(body.get("origin", (0.0, 0.0, 0.0))),
+            tuple(body.get("aim_dir", (1.0, 0.0, 0.0))),
+            tuple(body.get("impact", (100.0, 0.0, 0.0))),
+        )
+        return web.json_response({"ok": ok, "reason": reason})
+
+    return None
+
+
 async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninja_request: bool, ninja_meta, decoded_mp):
     decoded_json = None
+    aux_resp = _handle_ff7fs_aux_route(request, raw)
+    if aux_resp is not None:
+        return aux_resp
 
     preview = ""
     if not is_ninja_request:

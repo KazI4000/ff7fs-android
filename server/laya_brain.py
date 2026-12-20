@@ -206,19 +206,52 @@ def unload_laya() -> str:
     return "standby"
 
 
+BOT_DIFFICULTY_PRESETS = {
+    "original": {
+        "search_interval_s": 1.0,
+        "view_range_scale": 1.0,
+        "sway_pitch_deg": 1.2,
+        "sway_yaw_deg": 1.5,
+        "retreat_hp": 30.0,
+        "ally_heal_hp": 45.0,
+        "engage_range_m": 28.0,
+    },
+    "hard": {
+        "search_interval_s": 0.5,
+        "view_range_scale": 1.25,
+        "sway_pitch_deg": 0.3,
+        "sway_yaw_deg": 0.375,
+        "retreat_hp": 15.0,
+        "ally_heal_hp": 55.0,
+        "engage_range_m": 35.0,
+    },
+}
+
+
+def get_bot_preset(payload: dict) -> tuple[str, dict]:
+    raw_level = str((payload or {}).get("bot_level", os.environ.get("FF7FS_BOT_LEVEL", "original"))).strip().lower()
+    if raw_level not in BOT_DIFFICULTY_PRESETS:
+        raw_level = "original"
+    return raw_level, BOT_DIFFICULTY_PRESETS[raw_level]
+
+
 def _heuristic_decide(role: str, payload: dict, hp: float, ally_hp: float, ally_dist: float, enemy_dist: float, chat: str) -> dict:
-    """Fast zero-dependency tactical fallback when optional neural weights are not installed."""
+    """Clean-room tactical heuristic supporting original/hard presets and friendly-fire/crowding gates."""
     t0 = time.time()
+    level_name, preset = get_bot_preset(payload)
     c_low = chat.lower()
+    friendly_in_lof = bool(payload.get("friendly_in_line_of_fire", False))
+    crowded_target = int(payload.get("allied_bots_on_target", 0) or 0) >= 2
+
     if role == "ally":
-        if any(w in c_low for w in ("cura", "socorro", "ajuda", "heal", "revive")) or ally_hp < 45.0:
+        if any(w in c_low for w in ("cura", "socorro", "ajuda", "heal", "revive")) or ally_hp < preset["ally_heal_hp"]:
             tactic = "heal_ally"
         elif any(w in c_low for w in ("para", "espera", "fica", "hold", "wait")):
             tactic = "hold"
-        elif any(w in c_low for w in ("recua", "foge", "corre", "retreat")) or hp < 30.0:
+        elif any(w in c_low for w in ("recua", "foge", "corre", "retreat")) or hp < preset["retreat_hp"]:
             tactic = "retreat"
-        elif any(w in c_low for w in ("ataca", "foca", "mata", "attack")) or enemy_dist < 28.0:
-            tactic = "attack"
+        elif any(w in c_low for w in ("ataca", "foca", "mata", "attack")) or enemy_dist < preset["engage_range_m"]:
+            tactic = "hold" if friendly_in_lof else "attack"
         else:
             tactic = "follow"
     else:
@@ -227,11 +260,13 @@ def _heuristic_decide(role: str, payload: dict, hp: float, ally_hp: float, ally_
         has_box = bool(payload.get("box_near", False)) or float(payload.get("box_dist_m", 999.0)) < 120.0
         has_supply = bool(payload.get("supply_near", False))
         if in_los:
-            if hp < 28.0:
+            if hp < preset["retreat_hp"]:
                 tactic = "retreat"
+            elif friendly_in_lof or crowded_target:
+                tactic = "flank"
             elif enemy_dist < 11.0:
                 tactic = "attack"
-            elif enemy_dist > 28.0:
+            elif enemy_dist > preset["engage_range_m"]:
                 tactic = "snipe"
             else:
                 tactic = "flank"
@@ -246,6 +281,8 @@ def _heuristic_decide(role: str, payload: dict, hp: float, ally_hp: float, ally_
         "ok": True,
         "engine": "laya-heuristic",
         "role": role,
+        "bot_level": level_name,
+        "preset": preset,
         "tactic": tactic,
         "confidence": 0.92,
         "probabilities": {tactic: 0.92},

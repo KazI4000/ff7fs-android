@@ -11,6 +11,7 @@ Storage:
     saves (`_dev-max.json`, `_new-game.json`) and existing tools.
 """
 import contextvars
+import hashlib
 import copy
 import json
 import os
@@ -103,6 +104,7 @@ DEFAULTS = {
     "tutorial_match_completed": False,
     "gil": 0,
     "gems": 0,
+    "crosshairs": {"mode": "controller", "active": 0, "profiles": [], "rev": 0, "updated_at": 0},
 }
 
 _lock = threading.RLock()
@@ -251,3 +253,54 @@ def record_match(entry: dict, player_id: int | None = None) -> None:
     entry = dict(entry, ts=int(time.time()))
     state["match_history"] = (state["match_history"] + [entry])[-200:]
     save_player(pid, state)
+
+
+SCOPE_MAP_PATH = os.path.join(DATA_DIR, "server_scopes.json")
+_active_scope: contextvars.ContextVar[str] = contextvars.ContextVar("ff7fs_server_scope", default="solo")
+
+
+def server_scope_id(server_url: str, salt: str = "ff7fs-android-scope-v1") -> str:
+    """Derive a deterministic 24-char server ID ('s' + 23 hex chars) from a server URL."""
+    normalized = (server_url or "solo://127.0.0.1").strip().lower().rstrip("/")
+    digest = hashlib.sha256(f"{salt}|{normalized}".encode("utf-8")).hexdigest()[:23]
+    return f"s{digest}"
+
+
+def scope_storage_key(server_id: str) -> str:
+    return f"FF7FS_ACCOUNT@sid:{server_id}"
+
+
+def set_active_scope(server_url: str) -> contextvars.Token:
+    return _active_scope.set(server_scope_id(server_url))
+
+
+def reset_active_scope(token: contextvars.Token) -> None:
+    _active_scope.reset(token)
+
+
+def active_scope_id() -> str:
+    return _active_scope.get()
+
+
+def resolve_scoped_player_id(server_url: str, default_pid: int = PLAYER_ID) -> int:
+    """Bind a server_url to a deterministic player_id slot so Solo, Host, and Join never collide."""
+    sid = server_scope_id(server_url)
+    key = scope_storage_key(sid)
+    with _lock:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        mapping = {}
+        if os.path.exists(SCOPE_MAP_PATH):
+            try:
+                with open(SCOPE_MAP_PATH, "r", encoding="utf-8") as f:
+                    mapping = json.load(f)
+            except Exception:
+                mapping = {}
+        if key in mapping:
+            return int(mapping[key])
+        assigned = int(default_pid) if not mapping else max(int(v) for v in mapping.values()) + 1
+        mapping[key] = assigned
+        tmp = SCOPE_MAP_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(mapping, f, indent=2, sort_keys=True)
+        os.replace(tmp, SCOPE_MAP_PATH)
+        return assigned
