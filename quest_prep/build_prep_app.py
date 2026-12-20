@@ -300,7 +300,7 @@ def build_prep_app() -> Path:
         vp = [int(x) for x in ver_name.split(".")]
         ver_code = vp[0] * 10000 + vp[1] * 100 + vp[2]
         m_txt = re.sub(r'android:versionCode="\d+"', f'android:versionCode="{ver_code}"', m_txt)
-        m_txt = re.sub(r'android:versionName="[^"]+"', f'android:versionName="{ver_name}"', m_txt)
+        m_txt = re.sub(r'android:versionName="1.4.3"]+"', f'android:versionName="1.4.3"', m_txt)
         (tmp / "AndroidManifest.xml").write_text(m_txt, encoding="utf-8")
         print(f"[build_prep_app] versionName={ver_name} versionCode={ver_code}")
         icon = tmp / "res" / "mipmap-xxxhdpi" / "ic_launcher.png"
