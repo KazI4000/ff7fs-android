@@ -229,7 +229,14 @@ BOT_DIFFICULTY_PRESETS = {
 
 
 def get_bot_preset(payload: dict) -> tuple[str, dict]:
-    raw_level = str((payload or {}).get("bot_level", os.environ.get("FF7FS_BOT_LEVEL", "original"))).strip().lower()
+    default_level = os.environ.get("FF7FS_BOT_LEVEL", "")
+    if not default_level:
+        try:
+            import settings_loader
+            default_level = settings_loader.load_match_settings().get("bot_level", "original")
+        except Exception:
+            default_level = "original"
+    raw_level = str((payload or {}).get("bot_level", default_level)).strip().lower()
     if raw_level not in BOT_DIFFICULTY_PRESETS:
         raw_level = "original"
     return raw_level, BOT_DIFFICULTY_PRESETS[raw_level]

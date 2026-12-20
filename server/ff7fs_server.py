@@ -34,6 +34,7 @@ import mp_state
 import ninja_codec
 import player_db
 import combat_rules
+import settings_loader
 
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 LOG_DIR = os.environ.get("FF7FS_LOG_DIR") or os.path.join(PROJECT_ROOT, "userdata", "logs")
@@ -1054,6 +1055,7 @@ def _handle_ff7fs_aux_route(request: web.Request, raw: bytes):
             "crosshairs_version": 1,
             "server_time_utc": int(time.time()),
             "mode": str(cfg.get("server_mode", "SOLO")),
+            "match_settings": settings_loader.load_match_settings(),
         })
 
     if request.method == "POST" and path in ("/ff7fs/crosshairs/get", "/ff7fs/crosshairs/put"):
