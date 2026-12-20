@@ -37,12 +37,53 @@ class GameKeys:
     libue4_sha256: str
 
 
+APKM_SPLIT_MAP = {
+    "base.apk": "com.square_enix.android_googleplay.ff7fsww.apk",
+    "split_config.arm64_v8a.apk": "config.arm64_v8a.apk",
+    "split_obbassets.apk": "obbassets.apk",
+}
+
+
+def _normalize_apkm_to_xapk(candidate: Path, z: zipfile.ZipFile, root: Path) -> Path | None:
+    """Normalize an APKMirror .apkm split bundle (base.apk + split_config.arm64_v8a.apk) into build/cache/."""
+    by_basename = {Path(n).name: n for n in z.namelist() if not n.endswith("/")}
+    if "base.apk" not in by_basename or "split_config.arm64_v8a.apk" not in by_basename:
+        return None
+    cache_dir = root / "build" / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    out_xapk = cache_dir / XAPK_MEMBER
+    src_stat = candidate.stat()
+    stamp_file = cache_dir / f"{XAPK_MEMBER}.apkm.stamp"
+    stamp_val = f"{candidate.name}|{src_stat.st_size}|{src_stat.st_mtime_ns}"
+    if out_xapk.is_file() and stamp_file.is_file() and stamp_file.read_text(encoding="utf-8") == stamp_val:
+        return out_xapk
+    print(f"[extract_keys] Normalizing .apkm split bundle {candidate.name} -> {out_xapk.name}...", flush=True)
+    tmp_out = out_xapk.with_suffix(".xapk.part")
+    with zipfile.ZipFile(tmp_out, "w", compression=zipfile.ZIP_STORED) as out_z:
+        for src_name, dst_name in APKM_SPLIT_MAP.items():
+            member = by_basename.get(src_name)
+            if member is None:
+                continue
+            with z.open(member, "r") as src_f, out_z.open(dst_name, "w") as dst_f:
+                while True:
+                    buf = src_f.read(4 * 1024 * 1024)
+                    if not buf:
+                        break
+                    dst_f.write(buf)
+    tmp_out.replace(out_xapk)
+    stamp_file.write_text(stamp_val, encoding="utf-8")
+    return out_xapk
+
+
 def _unwrap_xapk_if_nested(candidate: Path, root: Path) -> Path:
-    """If a user-supplied .zip wraps an inner *.xapk file, unwrap it once into build/cache/."""
+    """If a user-supplied archive wraps an inner *.xapk or .apkm split bundle, normalize it into build/cache/."""
     with zipfile.ZipFile(candidate, "r") as z:
         names = z.namelist()
         if "config.arm64_v8a.apk" in names:
             return candidate
+        apkm_xapk = _normalize_apkm_to_xapk(candidate, z, root)
+        if apkm_xapk is not None:
+            return apkm_xapk
         inner_xapk = next((n for n in names if n.lower().endswith(".xapk")), None)
         if inner_xapk is None:
             return candidate
