@@ -50,7 +50,7 @@ HALF_Z = 20000.0
 OLD_LOCATION = (-37500.0, -37500.0, 15000.0)
 NEW_LOCATION = (0.0, 0.0, 15000.0)
 EMPTY_CHUNK_TILES = 0
-SLUM_KEEP_CHUNKS = frozenset({"RecastNavMeshDataChunk_3"})
+SLUM_KEEP_CHUNKS = frozenset({"StRecastNavMeshDefault-Default"})
 
 
 class Summary:
