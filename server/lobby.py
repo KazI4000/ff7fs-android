@@ -1,3 +1,5 @@
+import bot_balancer
+import match_progression
 """Lobby endpoint handlers backed by the item catalog (server/data/catalog.json) and the
 persistent player state (player_db).
 
@@ -2892,3 +2894,5 @@ def ff7fs_home_background(body: dict) -> dict:
     state["home_background_id"] = bg_id
     player_db.save()
     return {"result": 0, "home_background_id": bg_id}
+
+PRESERVED_EVENT_IDS = ("ff7_25th_part1", "cc_ff7_bahamut_fury", "ff7r_ig", "ff7ac_rerun")

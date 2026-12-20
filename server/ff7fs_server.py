@@ -34,6 +34,8 @@ import mp_state
 import ninja_codec
 import player_db
 import combat_rules
+import bot_balancer
+import match_progression
 import settings_loader
 
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
@@ -1043,6 +1045,32 @@ async def handle_any(request: web.Request):
 def _handle_ff7fs_aux_route(request: web.Request, raw: bytes):
     """Clean-room JSON handlers for server discovery and cross-device crosshair sync."""
     path = request.path.rstrip("/")
+    if path == "/ff7fs/account":
+        body = data if isinstance(locals().get("data"), dict) else {}
+        import hashlib
+        secret = str(body.get("device_id") or body.get("uuid") or request.headers.get("X-FF7FS-UUID") or "default-device")
+        uid = hashlib.sha256(f"ff7fs-acct|{secret}".encode()).hexdigest()[:32]
+        sess = hashlib.sha256(f"ff7fs-sess|{uid}".encode()).hexdigest()[:32]
+        return web.json_response({
+            "ff7fs_uuid": uid,
+            "uuid": uid,
+            "session_id": sess,
+            "player_session_id": f"psess-{uid[:16]}",
+            "chat_password": hashlib.sha256(f"ff7fs-chat|{uid}".encode()).hexdigest()[:24],
+            "server_id": "s" + hashlib.sha256(b"ff7fs-server-id|" + secret.encode()).hexdigest()[:23],
+        })
+
+    if path == "/ff7fs/profile/export":
+        uid = request.headers.get("X-FF7FS-UUID") or request.query.get("uuid") or ""
+        return web.json_response({"ok": True, "ff7fs_uuid": uid, "profile": lobby.PLAYER_DB.get(uid, {}) if hasattr(lobby, "PLAYER_DB") else {}})
+
+    if request.method == "POST" and path == "/ff7fs/profile/import":
+        body = data if isinstance(locals().get("data"), dict) else {}
+        uid = str(body.get("ff7fs_uuid") or request.headers.get("X-FF7FS-UUID") or "")
+        if uid and hasattr(lobby, "PLAYER_DB") and isinstance(body.get("profile"), dict):
+            lobby.PLAYER_DB[uid] = body["profile"]
+        return web.json_response({"ok": True, "ff7fs_uuid": uid})
+
     if request.method == "GET" and path == "/ff7fs/server":
         cfg = mp_db.get_server_config()
         host_hdr = request.headers.get("Host", "127.0.0.1")
@@ -2971,6 +2999,16 @@ async def start_servers(host: str, http_port: int, https_port: int):
             print(f"[FF7FS Server] UDP   relay listening on udp://{host}:{relay_port}", flush=True)
         except OSError as e:
             print(f"[FF7FS Server] UDP   relay skipped ({e})", flush=True)
+    class _UdpProbe(asyncio.DatagramProtocol):
+        def connection_made(self, t): self.t = t
+        def datagram_received(self, data, addr):
+            if data.startswith(b"FF7FS-PROBE?"):
+                self.t.sendto(b"FF7FS-PROBE!" + data[12:], addr)
+    try:
+        await asyncio.get_running_loop().create_datagram_endpoint(_UdpProbe, local_addr=(host, http_port))
+        print(f"[FF7FS Server] UDP   probe listening on udp://{host}:{http_port}", flush=True)
+    except OSError as e:
+        print(f"[FF7FS Server] UDP   probe skipped ({e})", flush=True)
     print(f"[FF7FS Server] Logging all traffic to {REQUEST_LOG}", flush=True)
     asyncio.create_task(_watch_update_trigger())
     while True:
