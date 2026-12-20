@@ -2,6 +2,13 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.4.3](https://github.com) — 2026-12-20
+
+### Added
+- **One-Tap Public Oracle Relay Onboarding (`server/ff7fs_server.py`, `MainActivity.java`, `tools/deploy_oracle.sh`):** Added `GET /ff7fs/status` live latency and online player-count probing, a one-tap **Use Oracle Public Relay (`145.241.240.124:18080`)** preset inside the Android **JOIN** dialog, and a one-command Oracle Cloud deployment script (`tools/deploy_oracle.sh`).
+- **Privacy-Scrubbed Anonymous Crash Telemetry (`server/ff7fs_server.py`, `mods/lua/System/ErrorReporter.lua`):** Added `POST /ff7fs/report_error` and client-side `LUA_ERR` capture with automatic redaction of bearer tokens, session IDs, IPv4 addresses, and local device paths before filing deduplicated GitHub issues.
+- **Split-APK Packaging & Release Versioning (`quest_prep/`):** Finalized on-device split-APK (`.xapk` / `.apkm`) build support and bumped `ff7fs-android-setup.apk` to `v1.4.3` (`versionCode 10403`).
+
 ## [FF7FS Android Setup v1.4.2](https://github.com) — 2026-12-20
 
 ### Added
