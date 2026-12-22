@@ -627,20 +627,28 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         return false;
     }
 
-    /** The game files: FF7FS/ff7fs-1.0.28-dlc.zip, another single .zip, or else a single NoxPlayer backup. */
+    /** The game files: a NoxPlayer backup (.npbk/.vmdk), FF7FS/ff7fs-1.0.28-dlc.zip, or another single .zip (credit: yimmy). */
     private static File findZipInDir(File dir, String label, String[] problem) {
         if (!dir.isDirectory()) return null;
-        File named = new File(dir, ZIP_NAME);
-        File[] zips = named.isFile() ? new File[] {named}
-                : dir.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".zip"));
-        if (zips == null || zips.length == 0) {
-            File[] backups = dir.listFiles((d, n) -> isBackup(n));
-            if (backups != null && backups.length == 1) return backups[0];
-            if (backups != null && backups.length > 1) {
-                problem[0] = "Several NoxPlayer backups in " + label + ": keep only the one with the game.";
-            }
+        File[] backups = dir.listFiles((d, n) -> isBackup(n));
+        if (backups != null && backups.length > 0) {
+            java.util.Arrays.sort(backups, (a, b) -> {
+                boolean aNpbk = a.getName().toLowerCase(Locale.ROOT).endsWith(".npbk");
+                boolean bNpbk = b.getName().toLowerCase(Locale.ROOT).endsWith(".npbk");
+                if (aNpbk != bNpbk) return aNpbk ? -1 : 1;
+                return Long.compare(b.lastModified(), a.lastModified());
+            });
+            if (backups.length == 1) return backups[0];
+            problem[0] = "Several NoxPlayer backups in " + label + ": keep only the one with the game.";
             return null;
         }
+        File named = new File(dir, ZIP_NAME);
+        if (named.isFile()) return named;
+        File[] zips = dir.listFiles((d, n) -> {
+            String lower = n.toLowerCase(Locale.ROOT);
+            return lower.endsWith(".zip") && !lower.startsWith("ff7fs-save-backup-");
+        });
+        if (zips == null || zips.length == 0) return null;
         if (zips.length > 1) {
             problem[0] = "Several .zip files in " + label + ": name yours " + ZIP_NAME + ".";
             return null;
@@ -666,6 +674,14 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         if (dlDir == null || !dlDir.isDirectory()) return null;
         File[] files = dlDir.listFiles();
         if (files == null) return null;
+        java.util.Arrays.sort(files, (a, b) -> {
+            String la = a.getName().toLowerCase(Locale.ROOT);
+            String lb = b.getName().toLowerCase(Locale.ROOT);
+            int pa = la.endsWith(".npbk") ? 0 : la.endsWith(".vmdk") ? 1 : la.equals(ZIP_NAME) ? 2 : 3;
+            int pb = lb.endsWith(".npbk") ? 0 : lb.endsWith(".vmdk") ? 1 : lb.equals(ZIP_NAME) ? 2 : 3;
+            if (pa != pb) return Integer.compare(pa, pb);
+            return Long.compare(b.lastModified(), a.lastModified());
+        });
         for (File f : files) {
             if (!f.isFile()) continue;
             String lower = f.getName().toLowerCase(Locale.ROOT);
