@@ -211,7 +211,7 @@ def build_apks(xapk: Path, host: dict[str, dict[str, bytes]]) -> dict:
                        check=True)
         subprocess.run([sys.executable, str(ROOT / "patches" / "apk" / "patch_base.py"), str(decoded)], check=True)
         subprocess.run([sys.executable, str(ROOT / "patches" / "apk" / "patch_android.py"), str(decoded)], check=True)
-        subprocess.run(["apktool", "b", "-f", "--use-aapt2", "--aapt", os.environ["FF7FS_AAPT2"], str(decoded), "-o", str(rebuilt)], check=True)
+        subprocess.run(["apktool", "b", "-f", "--aapt", os.environ["FF7FS_AAPT2"], str(decoded), "-o", str(rebuilt)], check=True)
 
         plan = {
             PACKAGE_APK: (rebuilt, APPGUARD_ASSETS, {}, {}, host["assets"]),

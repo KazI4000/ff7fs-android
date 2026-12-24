@@ -45,3 +45,7 @@ keys.txt
 
 # Local Python virtualenv
 .venv/
+_refs/
+.aider*
+CONVENTIONS.md
+ROADMAP.md

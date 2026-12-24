@@ -14,7 +14,7 @@
  	function MyClass:ctor( scene )
 +
 +		-- [FF7FS local preservation] Automatically enable 6DoF 3D VR when entering Battle/Training
-+		if ff7fsSetVrBattleMode then ff7fsSetVrBattleMode( true ) end
++		if ff7fsSetVrBattleMode then ff7fsSetVrBattleMode( false ) end
  
  		self._scene = scene
  
@@ -55,7 +55,7 @@
  
  		self._announceFunction = nil
  		self._battleEventFunction = nil
-@@ -133,8 +163,1464 @@
+@@ -133,8 +163,1475 @@
  	-----------------------------------------------------
  	-- tick
  	-----------------------------------------------------
@@ -187,6 +187,17 @@
 +		-- CameraTick() never pulls SpringArm back to 3rd-person arm length (~250 cm) in Shipping builds.
 +		if self._ff7fsVrFpActive then
 +			-- disabled on flatscreen: ff7fsEnforceVrFirstPersonFrame
++		else
++			pcall( function()
++				local ps = UEDataStore.getPlayerState()
++				local cp = ( ps ~= nil ) and ps:GetCurrentCharacter() or nil
++				local sa = isValid( cp ) and cp.SpringArm or nil
++				if isValid( sa ) then
++					sa.bEnableCameraLag = true
++					sa.CameraLagSpeed = 25.0
++					sa.CameraLagMaxDistance = 8.0
++				end
++			end )
 +		end
 +
 +		-- [FF7FS local preservation] VR Melee (B): immediately snap camera behind the character's back
@@ -1462,7 +1473,7 @@
 +				end
 +				physical = physical + 1
 +				if pawn.bHidden then hidden = hidden + 1 end
-+				if navSys ~= nil and not pawn.bHidden and botState ~= nil
++				if false and navSys ~= nil and not pawn.bHidden and botState ~= nil
 +				and botState:GetPlayerBattleState() == EStPlayerBattleState.Battle
 +				and pawn.CharacterMovement ~= nil and pawn.CharacterMovement:IsMovingOnGround() then
 +					navSys:RegisterNavigationInvoker( pawn, self.FF7FS_NAV_INVOKER_RADIUS, self.FF7FS_NAV_INVOKER_REMOVAL )
@@ -1521,7 +1532,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -197,6 +1683,109 @@
+@@ -197,6 +1694,113 @@
  		end
  
  		self._scene._battlePlayerDataStore:setTeamRank( event.Value )
@@ -1635,7 +1646,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -760,6 +2349,289 @@
+@@ -760,6 +2364,289 @@
  	end
  
  	-----------------------------------------------------
@@ -1925,7 +1936,7 @@
  	-- onAnnounceRoundStart
  	-----------------------------------------------------
  	function MyClass:onAnnounceRoundStart( event )
-@@ -770,6 +2642,8 @@
+@@ -770,6 +2657,8 @@
  		end
  
  		local round				= math.floor( event.Value )
@@ -1934,7 +1945,7 @@
  		local playerCount		= math.floor( event.Value2 )
  		local isLastBattle		= math.floor( event.Value3 ) > 0
  		local isForceProceeded	= math.floor( event.Value4 ) > 0
-@@ -1132,4 +3006,875 @@
+@@ -1132,4 +3021,877 @@
  		end
  	end
  
@@ -2009,6 +2020,7 @@
 +	end
 +
 +	function MyClass:ff7fsApplyVrBehindCameraSnap( reason )
++		if true then return end
 +		local ps = UEDataStore.getPlayerState()
 +		local player = ( ps ~= nil ) and ps:GetCurrentCharacter() or nil
 +		if not isValid( ps ) or not isValid( player ) then return end
@@ -2327,7 +2339,7 @@
 +		if scanIdx <= #self._ff7fsSnapBaseClasses and clock >= ( self._ff7fsSnapNextScanAt or 0.0 ) then
 +			local info = self._ff7fsSnapBaseClasses[ scanIdx ]
 +			self._ff7fsSnapScanIdx = scanIdx + 1
-+			self._ff7fsSnapNextScanAt = clock + 2.5
++			self._ff7fsSnapNextScanAt = clock + 15.0
 +			if scanIdx == #self._ff7fsSnapBaseClasses then
 +				self._ff7fsSnapLastScanLoc = { X = myLoc.X, Y = myLoc.Y }
 +			end
