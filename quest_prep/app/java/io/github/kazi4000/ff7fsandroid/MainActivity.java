@@ -627,18 +627,37 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         return false;
     }
 
-    /** The game files: a NoxPlayer backup (.npbk/.vmdk), FF7FS/ff7fs-1.0.28-dlc.zip, or another single .zip (credit: yimmy). */
+    private static java.util.List<File> collectBackupFiles(File dir) {
+        java.util.List<File> out = new java.util.ArrayList<>();
+        File[] entries = dir.listFiles();
+        if (entries == null) return out;
+        for (File f : entries) {
+            if (f.isFile() && isBackup(f.getName())) {
+                out.add(f);
+            } else if (f.isDirectory() && !f.getName().startsWith(".")) {
+                File[] sub = f.listFiles();
+                if (sub != null) {
+                    for (File sf : sub) {
+                        if (sf.isFile() && isBackup(sf.getName())) out.add(sf);
+                    }
+                }
+            }
+        }
+        out.sort((a, b) -> {
+            boolean aNpbk = a.getName().toLowerCase(Locale.ROOT).endsWith(".npbk");
+            boolean bNpbk = b.getName().toLowerCase(Locale.ROOT).endsWith(".npbk");
+            if (aNpbk != bNpbk) return aNpbk ? -1 : 1;
+            return Long.compare(b.lastModified(), a.lastModified());
+        });
+        return out;
+    }
+
+    /** The game files: a NoxPlayer backup (.npbk/.vmdk), FF7FS/ff7fs-1.0.28-dlc.zip, or another valid .zip (credit: yimmy). */
     private static File findZipInDir(File dir, String label, String[] problem) {
         if (!dir.isDirectory()) return null;
-        File[] backups = dir.listFiles((d, n) -> isBackup(n));
-        if (backups != null && backups.length > 0) {
-            java.util.Arrays.sort(backups, (a, b) -> {
-                boolean aNpbk = a.getName().toLowerCase(Locale.ROOT).endsWith(".npbk");
-                boolean bNpbk = b.getName().toLowerCase(Locale.ROOT).endsWith(".npbk");
-                if (aNpbk != bNpbk) return aNpbk ? -1 : 1;
-                return Long.compare(b.lastModified(), a.lastModified());
-            });
-            if (backups.length == 1) return backups[0];
+        java.util.List<File> backups = collectBackupFiles(dir);
+        if (!backups.isEmpty()) {
+            if (backups.size() == 1) return backups.get(0);
             problem[0] = "Several NoxPlayer backups in " + label + ": keep only the one with the game.";
             return null;
         }
@@ -649,8 +668,21 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             return lower.endsWith(".zip") && !lower.startsWith("ff7fs-save-backup-");
         });
         if (zips == null || zips.length == 0) return null;
+        java.util.List<File> validZips = new java.util.ArrayList<>();
+        for (File zf : zips) {
+            if (!zf.isFile()) continue;
+            try (ZipFile z = new ZipFile(zf)) {
+                if (zipContainsXapk(z)) validZips.add(zf);
+            } catch (IOException ignored) {
+            }
+        }
+        if (validZips.size() == 1) return validZips.get(0);
+        if (validZips.size() > 1) {
+            problem[0] = "Several game .zip files in " + label + ": keep only " + ZIP_NAME + ".";
+            return null;
+        }
         if (zips.length > 1) {
-            problem[0] = "Several .zip files in " + label + ": name yours " + ZIP_NAME + ".";
+            problem[0] = "Several .zip files in " + label + " (none contain v1.0.28 .xapk): place " + ZIP_NAME + " or a .npbk backup.";
             return null;
         }
         return zips[0];
@@ -672,6 +704,8 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     private static File findValidZipInDownloads() {
         File dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
         if (dlDir == null || !dlDir.isDirectory()) return null;
+        java.util.List<File> dlBackups = collectBackupFiles(dlDir);
+        if (!dlBackups.isEmpty()) return dlBackups.get(0);
         File[] files = dlDir.listFiles();
         if (files == null) return null;
         java.util.Arrays.sort(files, (a, b) -> {
