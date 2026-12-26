@@ -23,8 +23,8 @@
 +		-- [FF7FS local preservation] Quest 3 VR: never allow scalability presets to re-enable TAA or MotionBlur
 +		-- (TAA sub-pixel projection jitter causes severe head-movement tremor in 3D VR and wastes GPU ms).
 +		pcall( function()
-+			CommonUtility.executeConsoleCommand( "r.DefaultFeature.AntiAliasing 3" )
-+			CommonUtility.executeConsoleCommand( "r.PostProcessAAQuality 0" )
++			CommonUtility.executeConsoleCommand( "r.DefaultFeature.AntiAliasing 2" )
++			CommonUtility.executeConsoleCommand( "r.PostProcessAAQuality 2" )
 +			CommonUtility.executeConsoleCommand( "r.MotionBlurQuality 0" )
 +		end )
 +		local okUs, userSettings = pcall( require, "System/UserSettings" )
@@ -40,16 +40,16 @@
  
 -		StSystemSettings.SetMaxFPS( targetFrameRate )
 +		-- [FF7FS local preservation] Quest 3 VR: unlock UE4 FPS cap by default (or honor [Display] max_fps in settings.ini)
-+		local vrMaxFps = 0
 +		local okUs, userSettings = pcall( require, "System/UserSettings" )
++		local vrMaxFps = 60
 +		if okUs and type( userSettings ) == "table" and userSettings.isExplicit ~= nil and userSettings.isExplicit( "display", "max_fps" ) then
 +			vrMaxFps = math.max( 0, math.min( 120, math.floor( tonumber( userSettings.get( "display", "max_fps", 0 ) ) or 0 ) ) )
 +		end
 +		StSystemSettings.SetMaxFPS( vrMaxFps )
 +		pcall( function()
 +			CommonUtility.executeConsoleCommand( "t.MaxFPS " .. tostring( vrMaxFps ) )
-+			CommonUtility.executeConsoleCommand( "r.DefaultFeature.AntiAliasing 3" )
-+			CommonUtility.executeConsoleCommand( "r.PostProcessAAQuality 0" )
++			CommonUtility.executeConsoleCommand( "r.DefaultFeature.AntiAliasing 2" )
++			CommonUtility.executeConsoleCommand( "r.PostProcessAAQuality 2" )
 +			CommonUtility.executeConsoleCommand( "r.MotionBlurQuality 0" )
 +		end )
 +		if okUs and type( userSettings ) == "table" and userSettings._hasLoaded and userSettings.applyRuntimeSettings ~= nil then

@@ -221,7 +221,7 @@
  
  			self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
  			self._titleView:addListener( "newsButton", "OnClicked", handler( self, self.onClickedServiceEnd ) )
-@@ -46,40 +234,40 @@
+@@ -46,40 +251,40 @@
  			else
  
  				self._titleView:addListener( "startButton", "OnClicked", handler( self, self.onStartButton ) )
@@ -273,7 +273,7 @@
  			end
  		end
  
-@@ -100,6 +288,42 @@
+@@ -100,6 +305,42 @@
  			self._titleView:setVisible( false, false, "contactSizeBox" )
  		end
  
@@ -316,7 +316,7 @@
  		SoundManager.getInstance():resetAllBgmSuspension()
  
  		self._titleView:playTitleAnimation()
-@@ -205,7 +429,8 @@
+@@ -205,7 +446,8 @@
  			return
  		end
  

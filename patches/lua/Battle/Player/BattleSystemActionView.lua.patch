@@ -33,7 +33,7 @@
  		BaseView.dispose( self )
  	end
  
-@@ -44,6 +61,232 @@
+@@ -44,7 +61,231 @@
  		self:addUIRef( "optionButton" )
  		self:addUIRef( "optionDebugButton" )
  

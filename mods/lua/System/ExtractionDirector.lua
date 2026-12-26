@@ -62,7 +62,7 @@ local function warpNearZone(h, loc, slotIdx)
 		local tx, ty, tz = loc.X + math.cos(ang) * rad, loc.Y + math.sin(ang) * rad, (loc.Z or 0) + 120
 		pcall(function() local hit = FHitResult(); local ok = KismetSystemLibrary.LineTraceSingle(w, FVector(tx, ty, (loc.Z or 0) + 3000), FVector(tx, ty, (loc.Z or 0) - 3000), ETraceTypeQuery.TraceTypeQuery1, false, {h}, EDrawDebugTrace.None, hit, true); if ok and hit and hit.bBlockingHit and hit.ImpactPoint then tz = hit.ImpactPoint.Z + 110 end end)
 		h:K2_SetActorLocation(FVector(tx, ty, tz), false, FHitResult(), true)
-		local nav = import("NavigationSystemV1").GetNavigationSystem(w); if nav ~= nil then nav:RegisterNavigationInvoker(h, 6000, 8000) end
+		-- throttled: player nav invoker already covers EZ
 	end)
 end
 local function scanHvt(ps, gs, pl, loc)
@@ -113,11 +113,11 @@ function M.tickBattle(bs, dt)
 	end
 	if not M._patrol and M._t >= (M._bNext - 1.5) then local pl2 = collectHostiles(ps, gs, loc); if #pl2 > 0 then M._patrol = true; M._hvt = pl2[1].actor; if pl2[1].dist > 6500 then warpNearZone(M._hvt, loc, 0) end; for i = 2, math.min(5, #pl2) do if pl2[i].dist > 7500 then warpNearZone(pl2[i].actor, loc, i - 1) end end end end
 	if not M._boss and M._bTry<3 and rnd>=1 and M._t>=M._bNext then M._bTry=M._bTry+1; M._bNext=M._t+25; boss(({2,1,3})[M._bTry] or 2) end
-	if M._t >= (M._ns or 0) then M._ns = M._t + 0.25; M._hd, M._hdir = scanHvt(ps, gs, pl, loc) end; local hd, hdir = M._hd, M._hdir; local pk = 0; pcall(function() pk = tonumber(bs._battlePlayerDataStore._killCount) or 0 end); if not M._bk then M._bk = pk end
+	if M._t >= (M._ns or 0) then M._ns = M._t + 0.80; M._hd, M._hdir = scanHvt(ps, gs, pl, loc) end; local hd, hdir = M._hd, M._hdir; local pk = 0; pcall(function() pk = tonumber(bs._battlePlayerDataStore._killCount) or 0 end); if not M._bk then M._bk = pk end
 	local rk = math.max(0, pk-M._bk) + M._mk; M._smp = 1 + (M._killHvt and 2 or 0) + math.floor(rk/2); if not M._done and (M._killHvt or rk>=4) then M._done = true end
 	bs._ff7fsPveSamples, bs._ff7fsPveHvtCleared, bs._ff7fsActiveMatchEvent = M._smp, (M._killHvt or M._ambHvtKilled) and 1 or 0, M._done and string.format("pve_m2_s%d_hvt%d",M._smp,(M._killHvt or M._ambHvtKilled) and 1 or 0) or "pve_m2_incomplete"
 	local dx, dy = M._zx-loc.X, M._zy-loc.Y; local dCm = math.sqrt(dx*dx+dy*dy); local dM, dir = math.floor(dCm/100), dir8(dx,dy); local yaw; pcall(function() yaw = UEDataStore.getPlayerController():GetControlRotation().Yaw end); local th = turn(dx,dy,yaw)
-	if M._t >= (M._nw or 0) then M._nw = M._t + 0.05; updateWaypoint(M._zx, M._zy, M._zz or loc.Z or 0, dM, dir, th, M._done) end; if not M._done then if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("HVT OR %d/4 | %d SMPL",math.min(4,rk),M._smp), string.format("EZ %dm %s%s%s",dM,dir,th,hd and string.format(" | HVT %dm %s",hd,hdir) or ""), FLinearColor(0.95,0.68,0.18,0.92)) end; return end
+	if M._t >= (M._nw or 0) then M._nw = M._t + 0.15; updateWaypoint(M._zx, M._zy, M._zz or loc.Z or 0, dM, dir, th, M._done) end; if not M._done then if M._t>=M._nh then M._nh=M._t+0.2; hud(string.format("HVT OR %d/4 | %d SMPL",math.min(4,rk),M._smp), string.format("EZ %dm %s%s%s",dM,dir,th,hd and string.format(" | HVT %dm %s",hd,hdir) or ""), FLinearColor(0.95,0.68,0.18,0.92)) end; return end
 	if dCm <= 3500 and not M._ext then
 		M._et = M._et + (dt or 0); local rem = math.max(0, math.ceil(45 - M._et)); if not M._amb and rem<=30 then M._amb=true; M._ambNext=M._t+2.5; summonAmbushWave(ps, gs, pl, loc) end
 		local sq = 0; if M._amb then for _, a in ipairs(M._ambSquad or {}) do if alive(a) then sq = sq + 1 end end; if (not alive(M._ambHvt) or sq < 11) and M._t >= (M._ambNext or 0) then M._ambNext = M._t + 3.0; summonAmbushWave(ps, gs, pl, loc); sq = 0; for _, a in ipairs(M._ambSquad or {}) do if alive(a) then sq = sq + 1 end end end end
