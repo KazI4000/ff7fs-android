@@ -55,7 +55,7 @@
  
  		self._announceFunction = nil
  		self._battleEventFunction = nil
-@@ -133,8 +163,1407 @@
+@@ -133,8 +163,1405 @@
  	-----------------------------------------------------
  	-- tick
  	-----------------------------------------------------
@@ -78,7 +78,6 @@
 +			-- disabled on flatscreen: ff7fsUpdateVrUiCursorMode
 +			-- disabled on flatscreen: ff7fsUpdateVrFirstPerson
 +			-- disabled on flatscreen: ff7fsUpdateVrSpecCam
-+			local ps = UEDataStore.getPlayerState(); local pl = ps and ps:GetCurrentCharacter() or nil; if isValid( pl ) and isValid( pl.SpringArm ) then pl.SpringArm.bEnableCameraLag = true; pl.SpringArm.CameraLagSpeed = 12.0; pl.SpringArm.bDoDynamicZOffset = false end
 +		end
 +
 +		-- [FF7FS local preservation] Enforce hidden opacity at 72 Hz while VR HUD is OFF so newly triggered
@@ -817,7 +816,6 @@
 +				sa.SocketOffset2 = FVector( 0, 0, 0 )
 +				sa.TargetOffset = neckWorldUp
 +				sa.AdjustOffset = 0
-+				sa.bDoDynamicZOffset = false
 +				sa.bDoCollisionTest = false
 +				sa.bEnableCameraLag = false
 +				sa.bEnableCameraRotationLag = false
@@ -1464,7 +1462,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -197,6 +1626,113 @@
+@@ -197,6 +1624,113 @@
  		end
  
  		self._scene._battlePlayerDataStore:setTeamRank( event.Value )
@@ -1578,7 +1576,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -760,6 +2296,289 @@
+@@ -760,6 +2294,289 @@
  	end
  
  	-----------------------------------------------------
@@ -1868,7 +1866,7 @@
  	-- onAnnounceRoundStart
  	-----------------------------------------------------
  	function MyClass:onAnnounceRoundStart( event )
-@@ -770,6 +2589,8 @@
+@@ -770,6 +2587,8 @@
  		end
  
  		local round				= math.floor( event.Value )
@@ -1877,7 +1875,7 @@
  		local playerCount		= math.floor( event.Value2 )
  		local isLastBattle		= math.floor( event.Value3 ) > 0
  		local isForceProceeded	= math.floor( event.Value4 ) > 0
-@@ -1132,4 +2953,877 @@
+@@ -1132,4 +2951,877 @@
  		end
  	end
  

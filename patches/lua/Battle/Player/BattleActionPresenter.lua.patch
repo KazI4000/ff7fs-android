@@ -1,6 +1,6 @@
 --- a/Battle/Player/BattleActionPresenter.lua
 +++ b/Battle/Player/BattleActionPresenter.lua
-@@ -1864,9 +1864,93 @@
+@@ -1864,9 +1864,39 @@
  	end
  
  	-----------------------------------------------------
@@ -30,61 +30,7 @@
 +	-----------------------------------------------------
  	-- useOrnament
  	-----------------------------------------------------
-+	function MyClass:ff7fsCallChocoboFallback( targetOrnament )
-+		local world = UEDataStore.getWorldContext()
-+		local ps = UEDataStore.getPlayerState()
-+		local player = isValid( ps ) and ps:GetCurrentCharacter() or nil
-+		if not isValid( world ) or not isValid( player ) then return false end
-+		local bpClass = slua.loadClass( "/Game/Vehicle/Chocobo/StChocoboRideableCharacter_BP.StChocoboRideableCharacter_BP" )
-+		if bpClass == nil then return false end
-+		local loc = player:K2_GetActorLocation()
-+		local rot = player:K2_GetActorRotation()
-+		local yaw = rot ~= nil and rot.Yaw or 0.0
-+		local rad = math.rad( yaw )
-+		local spawnLoc = FVector( loc.X + math.cos( rad ) * 40.0, loc.Y + math.sin( rad ) * 40.0, loc.Z + 10.0 )
-+		local xform = KismetMathLibrary.MakeTransform( spawnLoc, FRotator( 0.0, yaw, 0.0 ), FVector( 1.0, 1.0, 1.0 ) )
-+		local ok, chocobo = pcall( function()
-+			local actor = GameplayStatics.BeginDeferredActorSpawnFromClass( world, bpClass, xform, 1, player )
-+			if actor ~= nil then
-+				pcall( function() actor.AIControllerClass = nil; actor.bEnableDrive = true; actor.bEnableRide = true end )
-+				GameplayStatics.FinishSpawningActor( actor, xform )
-+				pcall( function()
-+					local ctrl = actor.GetController and actor:GetController() or nil
-+					if isValid( ctrl ) then pcall( ctrl.StopMovement, ctrl ); pcall( ctrl.UnPossess, ctrl ) end
-+					actor:DetachFromControllerPendingDestroy()
-+					local mc = actor:GetCharacterMovement()
-+					if isValid( mc ) then actor:SetActorTickEnabled( true ); mc:SetMovementMode( 1 ) end
-+				end )
-+			end
-+			return actor
-+		end )
-+		if ok and isValid( chocobo ) then
-+			self._ff7fsSpawnedChocobo = chocobo
-+			local uiState = UEDataStore.getBattleUIState()
-+			if isValid( uiState ) then uiState.RideablePawn = chocobo end
-+			if self._battlePlayerDataStore ~= nil then
-+				self._battlePlayerDataStore:setEnableDrive( true, false, EStRideMode.NotRiding, true, false, false )
-+			end
-+			InputActionManager.getInstance():sendActionEvent( Define.InputActionType.DRIVE_VEHICLE, EInputEvent.IE_Pressed )
-+			return true
-+		end
-+		return false
-+	end
-+
  	function MyClass:useOrnament( targetOrnament )
-+
-+		if targetOrnament.ornamentType == EStOrnamentType.ChocoboSwitch then
-+			pcall( function()
-+				local navSys = import( "NavigationSystemV1" ).GetNavigationSystem( UEDataStore.getWorldContext() )
-+				local ps = UEDataStore.getPlayerState()
-+				local player = isValid( ps ) and ps:GetCurrentCharacter() or nil
-+				if navSys ~= nil then
-+					if isValid( player ) then navSys:RegisterNavigationInvoker( player, 3000, 5000 ) end
-+					if isValid( targetOrnament.rawData ) then navSys:RegisterNavigationInvoker( targetOrnament.rawData, 3000, 5000 ) end
-+					TickFrameManager.getInstance():scheduleOnce( 1.2, function() if not isValid( self._ff7fsSpawnedChocobo ) then self:ff7fsCallChocoboFallback( targetOrnament ) end end )
-+				end
-+			end )
-+		end
 +
 +		-- [FF7FS local preservation] Buster Sword instant Imitation: see ff7fsUseBusterSwordInstant
 +		if targetOrnament.ornamentType == EStOrnamentType.Imitation and self:ff7fsUseBusterSwordInstant( targetOrnament ) then
