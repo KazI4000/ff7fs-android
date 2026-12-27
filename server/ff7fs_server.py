@@ -37,6 +37,21 @@ import combat_rules
 import bot_balancer
 import match_progression
 import settings_loader
+import pathlib
+import re
+
+def _detect_app_version() -> str:
+    try:
+        m = pathlib.Path(BASE_DIR).parent / "quest_prep" / "app" / "AndroidManifest.xml"
+        if m.is_file():
+            hit = re.search(r"android:versionName=\"([^\"]+)\"", m.read_text(encoding="utf-8", errors="ignore"))
+            if hit:
+                return hit.group(1).strip()
+    except Exception:
+        pass
+    return "1.4.5"
+
+_SERVER_APP_VERSION = _detect_app_version()
 
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 LOG_DIR = os.environ.get("FF7FS_LOG_DIR") or os.path.join(PROJECT_ROOT, "userdata", "logs")
@@ -1027,7 +1042,7 @@ async def handle_any(request: web.Request):
             import threading as _thr
             _thr.Thread(
                 target=_submit_anonymous_github_issue,
-                args=("server-500", f"{request.method} {request.path}: {exc}", tb_txt, "1.4.2"),
+                args=("server-500", f"{request.method} {request.path}: {exc}", tb_txt, _SERVER_APP_VERSION),
                 daemon=True,
             ).start()
         except Exception:
@@ -1066,11 +1081,11 @@ def _scrub_sensitive_text(text: str) -> str:
     s = _re.sub(r'[A-Za-z]:\\[^\s:\x27\x22)]+', '<path>', s)
     return s
 
-def _submit_anonymous_github_issue(category: str, message: str, trace: str = "", version: str = "1.4.2") -> dict:
+def _submit_anonymous_github_issue(category: str, message: str, trace: str = "", version: str = _SERVER_APP_VERSION) -> dict:
     category = _scrub_sensitive_text(category)[:48] or "runtime"
     message = _scrub_sensitive_text(message)
     trace = _scrub_sensitive_text(trace)
-    version = _scrub_sensitive_text(version)[:24] or "1.4.2"
+    version = _scrub_sensitive_text(version)[:24] or _SERVER_APP_VERSION
     import hashlib, json, os, time, urllib.request
     token = os.environ.get("FF7FS_GITHUB_TOKEN", "").strip()
     repo = os.environ.get("FF7FS_GITHUB_REPO", "KazI4000/ff7fs-android").strip()
@@ -1136,7 +1151,7 @@ def _handle_ff7fs_aux_route(request: web.Request, raw: bytes):
             "ok": True,
             "players_online": int(online_cnt),
             "active_matches": int(matches_cnt),
-            "version": "1.4.2",
+            "version": _SERVER_APP_VERSION,
         })
 
     if path == "/ff7fs/report_error":
@@ -1151,7 +1166,7 @@ def _handle_ff7fs_aux_route(request: web.Request, raw: bytes):
             category=str(body.get("category") or "runtime"),
             message=str(body.get("message") or "Unknown error"),
             trace=str(body.get("trace") or ""),
-            version=str(body.get("version") or "1.4.2"),
+            version=str(body.get("version") or _SERVER_APP_VERSION),
         )
         return web.json_response(res)
 
@@ -1293,6 +1308,7 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
             "server": "ff7fs-personal-multiplayer",
             "server_name": cfg.get("server_name", "FF7FS Personal Server"),
             "version": "1.0.25/1.0.28",
+            "mod_version": _SERVER_APP_VERSION,
             "requires_password": bool((cfg.get("server_password") or "").strip()),
             "online_players": len(WS_BY_PLAYER),
             "max_players": int(cfg.get("max_players", 32)),
@@ -1508,7 +1524,7 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
                         import threading as _thr
                         _src = str(jbody.get("src") or "LuaClient")
                         _tr = str(jbody.get("trace") or "")
-                        _ver = str(jbody.get("version") or "1.4.2")
+                        _ver = str(jbody.get("version") or _SERVER_APP_VERSION)
                         _thr.Thread(
                             target=_submit_anonymous_github_issue,
                             args=("lua-client", f"[{_src}] {detail}", _tr, _ver),

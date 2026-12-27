@@ -1083,11 +1083,13 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
                         int online = js.optInt("players_online", 0);
                         int matches = js.optInt("active_matches", 0);
                         String ver = js.optString("version", "");
-                        String verTag = ver.isEmpty() ? "" : (" · v" + ver);
+                        String appVer = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                        boolean outdated = !ver.isEmpty() && appVer != null && !ver.equals(appVer) && ver.compareTo(appVer) < 0;
+                        String verTag = ver.isEmpty() ? "" : (" · v" + ver + (outdated ? " (outdated < v" + appVer + ")" : ""));
                         runOnUiThread(() -> {
                             if (probeGen[0] != gen) return;
-                            statusLine.setTextColor(Style.ACCENT);
-                            statusLine.setText("● Online (" + ms + " ms · " + online + " online, " + matches + " match" + (matches == 1 ? "" : "es") + verTag + ")");
+                            statusLine.setTextColor(outdated ? Style.WARN : Style.ACCENT);
+                            statusLine.setText((outdated ? "▲ Outdated Relay (" : "● Online (") + ms + " ms · " + online + " online, " + matches + " match" + (matches == 1 ? "" : "es") + verTag + ")");
                         });
                     } else {
                         runOnUiThread(() -> {
