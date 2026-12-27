@@ -288,7 +288,7 @@ def _open_game_fs(f) -> tuple[Ext4, str]:
 
 def find_backup(game_dir: Path) -> Path | None:
     for pattern in BACKUP_PATTERNS:
-        found = sorted(game_dir.glob(pattern))
+        found = sorted(p for p in game_dir.rglob(pattern) if p.is_file())
         if found:
             return found[0]
     return None
@@ -304,7 +304,21 @@ class NoxBackup:
 
     def __init__(self, backup: Path):
         self.path = Path(backup)
-        self._f = self.path.open("rb")
+        self._zip: zipfile.ZipFile | None = None
+        if self.path.suffix.lower() == ".zip":
+            self._zip = zipfile.ZipFile(self.path, "r")
+            members = [
+                m for m in self._zip.namelist()
+                if not m.endswith("/") and not m.startswith("__MACOSX/")
+                and m.lower().endswith((".npbk", ".vmdk"))
+            ]
+            members.sort(key=lambda m: (0 if m.lower().endswith(".npbk") else 1, m))
+            if not members:
+                self._zip.close()
+                raise BackupError(f"{self.path.name} does not contain a .npbk or .vmdk backup.")
+            self._f = self._zip.open(members[0], "r")
+        else:
+            self._f = self.path.open("rb")
         try:
             self.fs, app_dir = _open_game_fs(self._f)
             app = self.fs.lookup(app_dir)

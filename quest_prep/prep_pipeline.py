@@ -219,6 +219,13 @@ def run(prep_apk_path: Path, zip_path: Path, obb: Path | None, full: bool, debug
         settings: Path | None) -> dict:
     t0 = time.monotonic()
     backup = zip_path.suffix.lower() in BACKUP_SUFFIXES
+    if not backup and zip_path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(zip_path) as _zf:
+            backup = any(
+                not n.endswith("/") and not n.startswith("__MACOSX/")
+                and n.lower().endswith(BACKUP_SUFFIXES)
+                for n in _zf.namelist()
+            )
     if backup and obb is None:
         raise ValueError("A NoxPlayer backup needs --obb: the DLC is copied there and read from there")
     os.environ["FF7FS_DLC_ZIP"] = str(zip_path)

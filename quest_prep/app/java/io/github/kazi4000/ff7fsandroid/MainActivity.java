@@ -627,22 +627,22 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         return false;
     }
 
-    private static java.util.List<File> collectBackupFiles(File dir) {
-        java.util.List<File> out = new java.util.ArrayList<>();
+    private static void scanBackupDir(File dir, int depth, java.util.List<File> out) {
+        if (depth > 3) return;
         File[] entries = dir.listFiles();
-        if (entries == null) return out;
+        if (entries == null) return;
         for (File f : entries) {
             if (f.isFile() && isBackup(f.getName())) {
                 out.add(f);
             } else if (f.isDirectory() && !f.getName().startsWith(".")) {
-                File[] sub = f.listFiles();
-                if (sub != null) {
-                    for (File sf : sub) {
-                        if (sf.isFile() && isBackup(sf.getName())) out.add(sf);
-                    }
-                }
+                scanBackupDir(f, depth + 1, out);
             }
         }
+    }
+
+    private static java.util.List<File> collectBackupFiles(File dir) {
+        java.util.List<File> out = new java.util.ArrayList<>();
+        scanBackupDir(dir, 0, out);
         out.sort((a, b) -> {
             boolean aNpbk = a.getName().toLowerCase(Locale.ROOT).endsWith(".npbk");
             boolean bNpbk = b.getName().toLowerCase(Locale.ROOT).endsWith(".npbk");
@@ -650,6 +650,22 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             return Long.compare(b.lastModified(), a.lastModified());
         });
         return out;
+    }
+
+    private static boolean zipContainsBackup(ZipFile z) {
+        Enumeration<? extends java.util.zip.ZipEntry> entries = z.entries();
+        while (entries.hasMoreElements()) {
+            java.util.zip.ZipEntry entry = entries.nextElement();
+            if (entry.isDirectory()) continue;
+            String name = entry.getName();
+            if (name.startsWith("__MACOSX/")) continue;
+            if (isBackup(name)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isValidGameZip(ZipFile z) {
+        return zipContainsBackup(z) || zipContainsXapk(z);
     }
 
     /** The game files: a NoxPlayer backup (.npbk/.vmdk), FF7FS/ff7fs-1.0.28-dlc.zip, or another valid .zip (credit: yimmy). */
@@ -672,7 +688,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         for (File zf : zips) {
             if (!zf.isFile()) continue;
             try (ZipFile z = new ZipFile(zf)) {
-                if (zipContainsXapk(z)) validZips.add(zf);
+                if (isValidGameZip(z)) validZips.add(zf);
             } catch (IOException ignored) {
             }
         }
@@ -720,9 +736,9 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             if (!f.isFile()) continue;
             String lower = f.getName().toLowerCase(Locale.ROOT);
             if (isBackup(lower)) return f;
-            if (lower.endsWith(".zip") && (lower.equals(ZIP_NAME) || (lower.contains("ff7fs") && f.length() > 1_000_000_000L))) {
+            if (lower.endsWith(".zip") && (lower.equals(ZIP_NAME) || ((lower.contains("ff7fs") || lower.contains("nox")) && f.length() > 500_000_000L))) {
                 try (ZipFile z = new ZipFile(f)) {
-                    if (zipContainsXapk(z)) return f;
+                    if (isValidGameZip(z)) return f;
                 } catch (IOException ignored) {
                 }
             }
@@ -732,11 +748,15 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
 
     private static File findZip(String[] problem) {
         File candidate = findZipInDir(FF7FS_DIR, "Documents/FF7FS", problem);
-        if (candidate == null && problem[0] == null && LEGACY_FF7FS_DIR.isDirectory()) {
-            candidate = findZipInDir(LEGACY_FF7FS_DIR, "FF7FS", problem);
+        if (candidate == null && LEGACY_FF7FS_DIR.isDirectory()) {
+            String[] p2 = new String[1];
+            candidate = findZipInDir(LEGACY_FF7FS_DIR, "FF7FS", p2);
+            if (candidate != null) problem[0] = null;
+            else if (problem[0] == null) problem[0] = p2[0];
         }
-        if (candidate == null && problem[0] == null) {
-            candidate = findValidZipInDownloads();
+        if (candidate == null) {
+            File dlCandidate = findValidZipInDownloads();
+            if (dlCandidate != null) { candidate = dlCandidate; problem[0] = null; }
         }
         if (candidate == null) {
             if (problem[0] == null) {
@@ -750,7 +770,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         // will report any problem during the build. Only a plain .zip needs the XAPK check.
         if (!isBackup(candidate.getName())) {
             try (ZipFile z = new ZipFile(candidate)) {
-                if (!zipContainsXapk(z)) {
+                if (!isValidGameZip(z)) {
                     problem[0] = candidate.getName() + " does not contain a v1.0.28 .xapk file.";
                     return null;
                 }
