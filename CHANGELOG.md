@@ -2,6 +2,21 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.4.5](https://github.com) — 2026-12-27
+
+### Fixed
+- **Flatscreen Camera Lag, Stop-Tremble & 60 FPS Cap (`patches/lua/Battle/BattleSystem.lua.patch`, `settings.ini`):** Bypassed leftover VR `SpringArm` per-tick overrides and `ff7fsSetVrBattleMode(true)` on flatscreen devices, disabled TAA smear/stop-tremble (`r.DefaultFeature.AntiAliasing=0`, `r.PostProcessAAQuality=0`), raised the frame cap to 60 FPS (`t.MaxFPS=60`, `bSmoothFrameRate=False`), and throttled per-frame world actor scans and redundant bot `RegisterNavigationInvoker` calls.
+- **Dynamic Chocobo NavMesh & Spawn Fallback (`patches/apk/patch_android.py`, `patches/lua/Battle/BattleSystem.lua.patch`):** Enabled runtime dynamic NavMesh generation (`RuntimeGeneration=3`) on `StRecastNavMeshDefault` and cleaned up Chocobo spawn fallback timers.
+- **Backup Discovery & APK Version Substitution (`quest_prep/app/java/io/github/kazi4000/ff7fsandroid/MainActivity.java`, `quest_prep/prep_pipeline.py`):** Prioritized `.npbk`/`.vmdk` backups over `.zip` archives (credit: yimmy), added 1-level subfolder and `.zip`-wrapped `.npbk` scanning, and fixed `ver_name` substitution for `android:versionName` (`1.4.5`, `versionCode 10405`).
+
+### Changed
+- **60s Public Relay Matchmaking & Relay Version Sync (`server/ff7fs_server.py`, `server/mp_db.py`, `patches/lua/Title/TitlePresenter.lua.patch`):** Extended the public relay matchmaking queue (`queue_wait_seconds = 60`) and multi-player Pre-Battle Virtual Lobby wait (`matching_wait_seconds = 60`) to 60 seconds so online players can match together, synced `ff7fs_server.py` `mod_version` dynamically with `AndroidManifest.xml` (`1.4.5`), and added an outdated-relay warning banner on the Title screen.
+
+## [FF7FS Android Setup v1.4.4](https://github.com) — 2026-12-21
+
+### Fixed
+- **Slums NavMesh Chunk Name & Release Bump (`patches/apk/patch_android.py`, `quest_prep/`):** Matched the `StRecastNavMeshDefault-Default` chunk name during APK/PAK patching and bumped `ff7fs-android-setup.apk` to `v1.4.4` (`versionCode 10404`).
+
 ## [FF7FS Android Setup v1.4.3](https://github.com) — 2026-12-20
 
 ### Added
