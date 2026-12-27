@@ -311,7 +311,7 @@ def _resolve_match_map_and_opts(
         fill_bot = 1
         print(f"         [PVE MODE] Launching solo PvE Extraction match on {target_map} (map_id={map_id}, max_players=75)", flush=True)
 
-    wait_sec = int(cfg.get("matching_wait_seconds", 30)) if is_multiplayer else 3
+    wait_sec = int(cfg.get("matching_wait_seconds", 60)) if is_multiplayer else 3
 
     if bm_id == 4:
         opts = (
@@ -2054,11 +2054,15 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
             print(f"         [TUTORIAL MATCH] First match -> routing mode_id={mode_id} to MidgarSlum_Tutorial (mode 4)", flush=True)
             mode_id = 4
 
+        is_public_relay = bool(
+            (os.environ.get("FF7FS_PUBLIC_IP") or os.environ.get("FF7FS_LISTEN_HOST_IP") or "").strip()
+        )
         is_queueable = (
             int(mode_id) not in (3, 4, 10, 11)
+            and not _is_pve_mode()
             and auto_matching
-            and (len(WS_BY_PLAYER) >= 2 or len(party_pids) >= 2)
-            and int(mp_db.get_server_config().get("queue_wait_seconds", 15)) > 0
+            and (is_public_relay or len(WS_BY_PLAYER) >= 2 or len(party_pids) >= 2)
+            and int(mp_db.get_server_config().get("queue_wait_seconds", 60)) > 0
         )
 
         if is_queueable:
@@ -2089,7 +2093,7 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
 
             async def _queue_timer(key_ref):
                 cfg = mp_db.get_server_config()
-                wait_q = max(2.0, float(cfg.get("queue_wait_seconds", 15)))
+                wait_q = max(2.0, float(cfg.get("queue_wait_seconds", 60)))
                 target_humans = max(2, min(50, int(cfg.get("queue_target_humans", 50))))
                 elapsed = 0.0
                 while elapsed < wait_q:
