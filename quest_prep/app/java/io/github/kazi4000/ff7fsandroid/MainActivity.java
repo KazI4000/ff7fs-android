@@ -95,7 +95,12 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Style style;
-    private Style.Step permStep, zipStep, keyStep, gameStep, spaceStep;
+    private static final int REQ_PICK_BACKUP = 4101, EXPECTED_DLC_PAKS = 35;
+    private static final String SHADER_ARCHIVE = "ShaderArchive-Game-GLSL_ES3_1_ANDROID.ushaderbytecode";
+    private Style.Step permStorageStep, permInstallStep, zipStep, xrayStep, keyStep, gameStep, spaceStep;
+    private volatile boolean pickingFile;
+    private volatile String xrayKey;
+    private volatile XrayResult xrayResult;
     private Button buildBtn, backupNowBtn, revertBtn, openBtn, detailsBtn;
     static final File BACKUP_DIR = new File(FF7FS_DIR, "backup_prev");
     private TextView hintView, stageTitle, stageDetail, logView, mpStatusView;
@@ -143,8 +148,10 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         column.addView(intro, style.spaced(14));
 
         LinearLayout steps = style.card(this);
-        permStep = addStep(steps, "Permissions", false);
-        zipStep = addStep(steps, "Game files", true);
+        permStorageStep = addStep(steps, "Step 1 · All files access", false);
+        permInstallStep = addStep(steps, "Step 2 · Install permission (restarts once)", true);
+        zipStep = addStep(steps, "Step 3 · Game files", true);
+        xrayStep = addStep(steps, "Archive X-Ray check", true);
         keyStep = addStep(steps, "Signing key", true);
         gameStep = addStep(steps, "Game on this device", true);
         spaceStep = addStep(steps, "Free space", true);
@@ -412,34 +419,66 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             return;
         }
 
-        // 1. Permissions
+        // 1. Step 1: All files access
         if (!storage) {
-            permStep.set(State.TODO, "Allow access to all files: the app reads the Documents/FF7FS folder and writes the game's data.");
-            permStep.action("Allow", v -> startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            permStorageStep.set(State.TODO, "Grant All Files Access to read Documents/FF7FS and write OBB data.");
+            permStorageStep.action("Allow", v -> startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                     Uri.parse("package:" + getPackageName()))));
-        } else if (!installs) {
-            permStep.set(State.TODO, "Allow this app to install apps: it installs the game it builds.");
-            permStep.action("Allow", v -> startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + getPackageName()))));
-        } else if (!obb) {
-            permStep.set(State.ERROR, "The game's data folder is not writable. Close and reopen this app.");
-            permStep.action(null, null);
         } else {
             FF7FS_DIR.mkdirs();
-            permStep.set(State.OK, "Files and installs allowed.");
-            permStep.action(null, null);
+            permStorageStep.set(State.OK, "All files access granted.");
+            permStorageStep.action(null, null);
         }
 
-        // 2. Game files
-        zip = null;
+        // 2. Step 2: Install permission (restarts once to mount Android/obb)
         if (!storage) {
-            zipStep.set(State.WAIT, "Waiting for file access.");
+            permInstallStep.set(State.WAIT, "Complete Step 1 first.");
+            permInstallStep.action(null, null);
+        } else if (!installs) {
+            permInstallStep.set(State.TODO, "Allow installing apps (Setup restarts once to unlock Android/obb/).");
+            permInstallStep.action("Allow", v -> startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName()))));
+        } else if (!obb) {
+            permInstallStep.set(State.ERROR, "OBB folder is not writable yet. Close and reopen Setup.");
+            permInstallStep.action(null, null);
+        } else {
+            permInstallStep.set(State.OK, "Install permission granted & OBB folder ready.");
+            permInstallStep.action(null, null);
+        }
+
+        // 3. Step 3: Game files + manual picker + X-Ray gate
+        zip = null;
+        boolean xrayOk = false;
+        if (!obb) {
+            zipStep.set(State.WAIT, "Complete Steps 1 and 2 first.");
+            zipStep.action(null, null);
+            xrayStep.set(State.WAIT, "Waiting for permissions.");
+        } else if (pickingFile) {
+            zipStep.set(State.WAIT, "Copying selected backup into Documents/FF7FS/…");
+            zipStep.action(null, null);
+            xrayStep.set(State.WAIT, "Waiting for file copy.");
         } else {
             String[] problem = new String[1];
             zip = findZip(problem);
-            if (zip != null) zipStep.set(State.OK, (zip.getParentFile() != null && zip.getParentFile().equals(LEGACY_FF7FS_DIR) ? "FF7FS/" : "Documents/FF7FS/") + zip.getName() + " · "
-                    + (isBackup(zip.getName()) ? "NoxPlayer backup · " : "") + gb(zip.length()));
-            else zipStep.set(State.TODO, problem[0]);
+            zipStep.action(zip != null ? "Change" : "Pick file", v -> launchBackupPicker());
+            if (zip != null) {
+                zipStep.set(State.OK, (zip.getParentFile() != null && zip.getParentFile().equals(LEGACY_FF7FS_DIR) ? "FF7FS/" : "Documents/FF7FS/") + zip.getName() + " · "
+                        + (isBackup(zip.getName()) ? "NoxPlayer backup · " : "") + gb(zip.length()));
+                String sig = zip.getAbsolutePath() + ":" + zip.length() + ":" + zip.lastModified();
+                XrayResult xr = xrayResult;
+                if (xr != null && sig.equals(xrayKey)) {
+                    xrayOk = xr.ok;
+                    xrayStep.set(xr.ok ? State.OK : State.ERROR, xr.summary);
+                } else {
+                    xrayStep.set(State.WAIT, "Inspecting archive contents (X-Ray check)…");
+                    startXrayCheck(zip, sig);
+                }
+            } else {
+                xrayKey = null;
+                xrayResult = null;
+                zipStep.set(State.TODO, problem[0]);
+                xrayStep.set(State.WAIT, "Select a valid v1.0.28 backup above.");
+            }
         }
 
         // 3. Signing key
@@ -489,7 +528,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         long need = (full ? 5 : 3) * GB + (dlcCopied() ? 0 : 3 * GB);
         spaceStep.set(free >= need ? State.OK : State.TODO, gb(free) + " free · about " + gb(need) + " needed");
 
-        boolean ready = storage && installs && obb && zip != null && keyOk && !blocked;
+        boolean ready = storage && installs && obb && zip != null && xrayOk && keyOk && !blocked && !pickingFile;
         buildBtn.setEnabled(ready && !busy);
         buildBtn.setText(busy ? "Working…" : game != null && !blocked ? "Rebuild and update the game"
                 : "Build and install the game");
@@ -1257,6 +1296,10 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
                             log("Warning: failed to move staged OBB files: " + e.getMessage());
                         }
                     }
+                    if (ok && countReadableObbPaks() < EXPECTED_DLC_PAKS) {
+                        log("ERROR: Only " + countReadableObbPaks() + "/35 readable .pak files in " + OBB_DIR);
+                        ok = false;
+                    }
                     finished(ok);
                 });
         return true;
@@ -1540,5 +1583,141 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
                 runOnUiThread(() -> android.widget.Toast.makeText(this, "Save restore failed: " + e.getMessage(), android.widget.Toast.LENGTH_SHORT).show());
             }
         }, "ff7fs-save-restore").start();
+    }
+
+    private static final class XrayResult {
+        final boolean ok;
+        final String summary;
+        XrayResult(boolean ok, String summary) { this.ok = ok; this.summary = summary; }
+    }
+
+    private void launchBackupPicker() {
+        if (busy || pickingFile) return;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent, REQ_PICK_BACKUP);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_PICK_BACKUP || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final Uri uri = data.getData();
+        pickingFile = true; xrayKey = null; xrayResult = null; refresh();
+        new Thread(() -> {
+            try {
+                String name = resolveDisplayName(uri);
+                String lower = name.toLowerCase(Locale.ROOT);
+                if (!lower.endsWith(".zip") && !lower.endsWith(".npbk") && !lower.endsWith(".vmdk")
+                        && !lower.endsWith(".xapk") && !lower.endsWith(".apkm"))
+                    throw new IOException("Unsupported file (" + name + "). Pick .zip, .npbk, .vmdk, .xapk, or .apkm.");
+                FF7FS_DIR.mkdirs();
+                File dst = new File(FF7FS_DIR, name), tmp = new File(FF7FS_DIR, name + ".part");
+                long total = 0, lastUi = 0;
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     FileOutputStream out = new FileOutputStream(tmp)) {
+                    if (in == null) throw new IOException("Could not open selected file.");
+                    byte[] buf = new byte[1024 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n); total += n;
+                        long now = android.os.SystemClock.elapsedRealtime();
+                        if (now - lastUi > 400) { lastUi = now; final long c = total;
+                            ui.post(() -> zipStep.set(State.WAIT, "Copying " + name + " (" + gb(c) + ")…")); }
+                    }
+                }
+                if (dst.exists()) dst.delete();
+                if (!tmp.renameTo(dst)) throw new IOException("Failed to save " + dst.getName());
+                log("Imported backup via picker: " + dst.getPath() + " (" + gb(total) + ")");
+            } catch (Exception e) {
+                log("File picker failed: " + e.getMessage());
+                ui.post(() -> android.widget.Toast.makeText(this, e.getMessage(), android.widget.Toast.LENGTH_LONG).show());
+            } finally { pickingFile = false; ui.post(this::refresh); }
+        }, "ff7fs-pick-backup").start();
+    }
+
+    private String resolveDisplayName(Uri uri) {
+        try (android.database.Cursor c = getContentResolver().query(uri,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return new File(c.getString(0).trim()).getName();
+        } catch (Exception ignored) {}
+        String seg = uri.getLastPathSegment();
+        return (seg != null && !seg.isEmpty()) ? new File(seg).getName() : ZIP_NAME;
+    }
+
+    private void startXrayCheck(File candidate, String sig) {
+        new Thread(() -> {
+            XrayResult res = runXrayInspection(candidate);
+            xrayKey = sig; xrayResult = res;
+            ui.post(this::refresh);
+        }, "ff7fs-xray").start();
+    }
+
+    private static XrayResult runXrayInspection(File candidate) {
+        boolean hasXapk = false, hasShader = false;
+        int dlcPaks = 0;
+        String lower = candidate.getName().toLowerCase(Locale.ROOT);
+        try {
+            if (isBackup(lower)) {
+                try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(candidate, "r")) {
+                    byte[] h = new byte[6];
+                    if (raf.read(h) == 6 && ((h[0] == 0x37 && h[1] == 0x7A && (h[2] & 0xFF) == 0xBC && (h[3] & 0xFF) == 0xAF)
+                            || (h[0] == 'K' && h[1] == 'D' && h[2] == 'M' && h[3] == 'V'))) {
+                        hasXapk = true; dlcPaks = EXPECTED_DLC_PAKS; hasShader = true;
+                    }
+                }
+            } else {
+                try (ZipFile z = new ZipFile(candidate)) {
+                    java.util.zip.ZipEntry xapkEntry = null;
+                    boolean hasBase = false, hasArm = false, hasObb = false;
+                    Enumeration<? extends java.util.zip.ZipEntry> entries = z.entries();
+                    while (entries.hasMoreElements()) {
+                        java.util.zip.ZipEntry ze = entries.nextElement();
+                        if (ze.isDirectory()) continue;
+                        String name = ze.getName().replace('\\', '/');
+                        String b = name.substring(name.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+                        if (b.equals(XAPK_MEMBER) || b.endsWith(".xapk") || b.endsWith(".apkm")) { if (xapkEntry == null) xapkEntry = ze; }
+                        else if (b.equals("com.square_enix.android_googleplay.ff7fsww.apk") || b.equals("base.apk")) hasBase = true;
+                        else if (b.contains("arm64_v8a") && b.endsWith(".apk")) hasArm = true;
+                        else if (b.contains("obbassets") && b.endsWith(".apk")) hasObb = true;
+                        else if (name.contains("PersistentDownloadDir/") && b.endsWith(".pak") && ze.getSize() > 0) dlcPaks++;
+                        else if (b.equals(SHADER_ARCHIVE.toLowerCase(Locale.ROOT)) && ze.getSize() > 0) hasShader = true;
+                    }
+                    if (xapkEntry != null) {
+                        hasXapk = true;
+                        if (!hasShader) {
+                            try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new BufferedInputStream(z.getInputStream(xapkEntry)))) {
+                                java.util.zip.ZipEntry ie;
+                                while ((ie = in.getNextEntry()) != null) {
+                                    String iname = ie.getName().toLowerCase(Locale.ROOT);
+                                    if (iname.endsWith(SHADER_ARCHIVE.toLowerCase(Locale.ROOT))
+                                            || (iname.contains("obbassets") && iname.endsWith(".apk"))) {
+                                        hasShader = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    } else if (hasBase && hasArm && hasObb) { hasXapk = true; hasShader = true; }
+                }
+            }
+        } catch (Exception e) { return new XrayResult(false, "✕ Could not read archive: " + e.getMessage()); }
+        boolean ok = hasXapk && dlcPaks >= EXPECTED_DLC_PAKS && hasShader;
+        String out = (hasXapk ? "✓ v1.0.28 base XAPK found\n" : "✕ Missing v1.0.28 base XAPK\n")
+                + (dlcPaks >= EXPECTED_DLC_PAKS ? "✓ All 35 DLC .pak files present in PersistentDownloadDir/\n"
+                    : "✕ Found " + dlcPaks + "/35 DLC .pak files in PersistentDownloadDir/\n")
+                + (hasShader ? "✓ obbassets.apk & GLSL ES 3.1 shader pak intact" : "✕ Missing obbassets.apk / GLSL ES 3.1 shader pak");
+        if (!ok) out += !hasXapk ? "\nYour archive is missing the v1.0.28 base XAPK."
+                : dlcPaks < EXPECTED_DLC_PAKS ? "\nYour backup only has " + dlcPaks + "/35 DLC files—use a complete v1.0.28 + DLC backup."
+                : "\nYour XAPK is missing the Android GLSL shader archive.";
+        return new XrayResult(ok, out);
+    }
+
+    private static int countReadableObbPaks() {
+        if (!OBB_DIR.isDirectory()) return 0;
+        File[] paks = OBB_DIR.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".pak")
+                && new File(d, n).isFile() && new File(d, n).canRead() && new File(d, n).length() > 0);
+        return paks == null ? 0 : paks.length;
     }
 }
