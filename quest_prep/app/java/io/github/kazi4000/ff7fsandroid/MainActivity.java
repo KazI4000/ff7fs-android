@@ -82,6 +82,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     static final File FF7FS_DIR = new File(DOCUMENTS_DIR, "FF7FS");
     static final File LEGACY_FF7FS_DIR = new File(SDCARD, "FF7FS");
     static final File OBB_DIR = new File(SDCARD, "Android/obb/" + GameInstaller.GAME);
+    static final File SHARED_DLC_DIR = new File(FF7FS_DIR, "dlc");
     static final String ZIP_NAME = "ff7fs-1.0.28-dlc.zip";
     static final String[] BACKUP_SUFFIXES = {".npbk", ".vmdk"};
     static final String XAPK_MEMBER = "ff7fs-1.0.28.xapk";
@@ -1250,7 +1251,8 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             log("New signing key " + fingerprint(signingKey.certificate) + ", copy in " + backup + ". Keep a copy of "
                     + "it: updating the game needs this key.");
         }
-        File obbTarget = canWriteDir(OBB_DIR) ? OBB_DIR : stagedObbDir();
+        File dlcRoot = canWriteDir(OBB_DIR) ? OBB_DIR : SHARED_DLC_DIR;
+        File obbTarget = dlcRoot;
         if (!obbTarget.isDirectory() && !obbTarget.mkdirs()) throw new IOException("mkdir " + obbTarget);
         File effectiveZip = zipFile;
         try (FileInputStream probe = new FileInputStream(zipFile)) {
@@ -1303,52 +1305,17 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             GameInstaller.backupCurrentInstall(this, BACKUP_DIR, false, this::log);
         }
         progress(4, STAGES.length, "Installing: confirm in the dialog if Android asks");
-        File stagedObb = stagedObbDir();
+        PrepBridge.deleteTree(stagedObbDir());
         GameInstaller.install(this, signed, !fullInstall, this::log, intent -> ui.post(() -> startActivity(intent)),
                 ok -> {
                     PrepBridge.deleteTree(signedDir);
-                    if (ok && stagedObb.isDirectory()) {
-                        try {
-                            moveTree(stagedObb, OBB_DIR);
-                            PrepBridge.deleteTree(stagedObb);
-                        } catch (IOException e) {
-                            log("Warning: failed to move staged OBB files: " + e.getMessage());
-                        }
-                    }
                     if (ok && countReadableObbPaks() < EXPECTED_DLC_PAKS) {
-                        log("ERROR: Only " + countReadableObbPaks() + "/35 readable .pak files in " + new File(OBB_DIR, "PersistentDownloadDir"));
+                        log("ERROR: Only " + countReadableObbPaks() + "/35 readable .pak files in " + new File(dlcRoot, "PersistentDownloadDir"));
                         ok = false;
                     }
                     finished(ok);
                 });
         return true;
-    }
-
-    private static void moveTree(File srcDir, File dstDir) throws IOException {
-        if (!dstDir.isDirectory() && !dstDir.mkdirs()) throw new IOException("mkdir " + dstDir);
-        File[] children = srcDir.listFiles();
-        if (children == null) return;
-        for (File child : children) {
-            File target = new File(dstDir, child.getName());
-            if (child.isDirectory()) {
-                moveTree(child, target);
-                //noinspection ResultOfMethodCallIgnored
-                child.delete();
-            } else {
-                if (target.exists()) //noinspection ResultOfMethodCallIgnored
-                    target.delete();
-                if (!child.renameTo(target)) {
-                    try (java.io.InputStream in = new java.io.FileInputStream(child);
-                         java.io.OutputStream out = new java.io.FileOutputStream(target)) {
-                        byte[] buf = new byte[1024 * 1024];
-                        int n;
-                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                    }
-                    //noinspection ResultOfMethodCallIgnored
-                    child.delete();
-                }
-            }
-        }
     }
 
     private void finished(boolean ok) {
@@ -1734,13 +1701,28 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
     }
 
     private int countReadableObbPaks() {
-        int loose = 0;
-        for (File dir : new File[]{new File(OBB_DIR, "PersistentDownloadDir"), OBB_DIR}) {
-            if (!dir.isDirectory()) continue;
-            File[] paks = dir.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".pak")
-                    && new File(d, n).isFile() && new File(d, n).canRead() && new File(d, n).length() > 0);
-            if (paks != null && paks.length > loose) loose = paks.length;
+        int best = 0;
+        for (File dir : new File[]{
+                new File(OBB_DIR, "PersistentDownloadDir"),
+                new File(SHARED_DLC_DIR, "PersistentDownloadDir"),
+                OBB_DIR,
+                SHARED_DLC_DIR}) {
+            int n = countPaksRecursive(dir, 3);
+            if (n > best) best = n;
         }
-        return loose;
+        return best;
+    }
+
+    private static int countPaksRecursive(File dir, int depth) {
+        if (depth < 0 || !dir.isDirectory()) return 0;
+        File[] children = dir.listFiles();
+        if (children == null) return 0;
+        int count = 0;
+        for (File f : children) {
+            if (f.isDirectory()) count += countPaksRecursive(f, depth - 1);
+            else if (f.isFile() && f.canRead() && f.length() > 0
+                    && f.getName().toLowerCase(Locale.ROOT).endsWith(".pak")) count++;
+        }
+        return count;
     }
 }

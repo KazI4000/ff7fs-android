@@ -317,12 +317,19 @@ static int prune_dlc_cb(const char *path, const struct stat *sb, int flag, struc
 }
 
 static void link_obb_dlc(void) {
-    if (!g_obb[0]) return;
     char src[PATH_MAX], dst[PATH_MAX];
-    snprintf(src, sizeof src, "%s/PersistentDownloadDir", g_obb);
+    const char *base = g_obb[0] ? g_obb : NULL;
+    if (base) {
+        snprintf(src, sizeof src, "%s/PersistentDownloadDir", base);
+        if (access(src, R_OK) != 0) base = NULL;
+    }
+    if (!base) {
+        base = "/storage/emulated/0/Documents/FF7FS/dlc";
+        snprintf(src, sizeof src, "%s/PersistentDownloadDir", base);
+        if (access(src, R_OK) != 0) return;
+    }
     snprintf(dst, sizeof dst, "%s/PersistentDownloadDir", g_files);
-    if (access(src, R_OK) != 0) return;  // no DLC from the prep app (e.g. copied by deploy --dlc)
-    g_obb_len = strlen(g_obb);
+    g_obb_len = strlen(base);
     nftw(src, link_dlc_cb, 16, FTW_PHYS);
     nftw(dst, prune_dlc_cb, 16, FTW_PHYS);
     LOGI("DLC from %s: %d paks linked, %d files copied, %d unreadable", src, g_dlc_linked, g_dlc_copied,
