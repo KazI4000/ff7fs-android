@@ -2,6 +2,12 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.4.6](https://github.com) — 2026-12-28
+
+### Added
+- **Step-by-Step Permission Gates & Manual File Picker (`MainActivity.java`):** Split permissions into **Step 1 · All files access** and **Step 2 · Install permission**, added a **Pick file / Change** (`ACTION_OPEN_DOCUMENT`) button on **Step 3 · Game files** that copies `.zip`, `.npbk`, `.vmdk`, `.xapk`, or `.apkm` backups safely into `Documents/FF7FS/`, and gated the build button until permissions and `Android/obb/` write access are verified.
+- **Pre-Stage 1 Archive X-Ray & Post-Stage 5 35-Pak Verification (`MainActivity.java`):** Inspects the selected archive *before* Stage 1 (`v1.0.28` base XAPK, all 35 DLC `.pak` files, and `ShaderArchive-Game-GLSL_ES3_1_ANDROID.ushaderbytecode`)—blocking invalid/incomplete archives before `prep_pipeline.py` runs—and verifies all 35 readable `.pak` files exist in `Android/obb/` after install.
+
 ## [FF7FS Android Setup v1.4.5](https://github.com) — 2026-12-27
 
 ### Fixed
