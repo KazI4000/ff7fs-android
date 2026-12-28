@@ -218,6 +218,11 @@ def share_with_game(top: Path) -> None:
 def run(prep_apk_path: Path, zip_path: Path, obb: Path | None, full: bool, debuggable: bool,
         settings: Path | None) -> dict:
     t0 = time.monotonic()
+    import tempfile
+    _tmp = PREP_OUT / "tmp"
+    _tmp.mkdir(parents=True, exist_ok=True)
+    os.environ["TMPDIR"] = str(_tmp)
+    tempfile.tempdir = str(_tmp)
     backup = zip_path.suffix.lower() in BACKUP_SUFFIXES
     if not backup and zip_path.suffix.lower() == ".zip":
         with zipfile.ZipFile(zip_path) as _zf:
