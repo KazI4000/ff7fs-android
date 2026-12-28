@@ -36,6 +36,9 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -1247,8 +1250,24 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
             log("New signing key " + fingerprint(signingKey.certificate) + ", copy in " + backup + ". Keep a copy of "
                     + "it: updating the game needs this key.");
         }
+        File obbTarget = canWriteDir(OBB_DIR) ? OBB_DIR : stagedObbDir();
+        if (!obbTarget.isDirectory() && !obbTarget.mkdirs()) throw new IOException("mkdir " + obbTarget);
+        File effectiveZip = zipFile;
+        try (FileInputStream probe = new FileInputStream(zipFile)) {
+            if (probe.read() < 0) throw new IOException("empty archive");
+        } catch (IOException e) {
+            effectiveZip = new File(getCacheDir(), zipFile.getName());
+            log("Staging archive into app cache for Fire OS / scoped storage compatibility...");
+            try (InputStream in = getContentResolver().openInputStream(Uri.fromFile(zipFile));
+                 FileOutputStream out = new FileOutputStream(effectiveZip)) {
+                if (in == null) throw new IOException("Cannot read " + zipFile);
+                byte[] buf = new byte[1024 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+        }
         List<String> args = new ArrayList<>(Arrays.asList("--apk", getApplicationInfo().sourceDir, "--zip",
-                zipFile.getPath(), "--obb", (canWriteDir(OBB_DIR) ? OBB_DIR : stagedObbDir()).getPath()));
+                effectiveZip.getPath(), "--obb", obbTarget.getPath()));
         if (fullInstall) args.add("--full");
         File preview = getExternalFilesDir("season-art");  // readable over USB, for checking the art
         if (preview != null) args.add("--preview-dir=" + preview.getPath());
@@ -1714,10 +1733,33 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
         return new XrayResult(ok, out);
     }
 
-    private static int countReadableObbPaks() {
-        if (!OBB_DIR.isDirectory()) return 0;
-        File[] paks = OBB_DIR.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".pak")
-                && new File(d, n).isFile() && new File(d, n).canRead() && new File(d, n).length() > 0);
-        return paks == null ? 0 : paks.length;
+    private int countReadableObbPaks() {
+        int loose = 0;
+        if (OBB_DIR.isDirectory()) {
+            File[] paks = OBB_DIR.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".pak")
+                    && new File(d, n).isFile() && new File(d, n).canRead() && new File(d, n).length() > 0);
+            if (paks != null) loose = paks.length;
+        }
+        if (loose >= EXPECTED_DLC_PAKS) return loose;
+        try {
+            android.content.pm.ApplicationInfo ai = getPackageManager().getApplicationInfo(GameInstaller.GAME, 0);
+            if (ai.splitPublicSourceDirs != null) {
+                int splitPaks = 0;
+                for (String splitPath : ai.splitPublicSourceDirs) {
+                    if (splitPath == null) continue;
+                    File sf = new File(splitPath);
+                    if (!sf.isFile()) continue;
+                    try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(sf)))) {
+                        ZipEntry e;
+                        while ((e = zis.getNextEntry()) != null) {
+                            String en = e.getName().toLowerCase(Locale.ROOT);
+                            if (!e.isDirectory() && en.startsWith("assets/persistentdownloaddir/") && en.endsWith(".pak")) splitPaks++;
+                        }
+                    }
+                }
+                if (splitPaks > loose) return splitPaks;
+            }
+        } catch (Exception ignored) {}
+        return loose;
     }
 }
