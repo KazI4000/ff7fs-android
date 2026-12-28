@@ -1316,7 +1316,7 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
                         }
                     }
                     if (ok && countReadableObbPaks() < EXPECTED_DLC_PAKS) {
-                        log("ERROR: Only " + countReadableObbPaks() + "/35 readable .pak files in " + OBB_DIR);
+                        log("ERROR: Only " + countReadableObbPaks() + "/35 readable .pak files in " + new File(OBB_DIR, "PersistentDownloadDir"));
                         ok = false;
                     }
                     finished(ok);
@@ -1735,31 +1735,12 @@ public final class MainActivity extends Activity implements PrepBridge.Listener 
 
     private int countReadableObbPaks() {
         int loose = 0;
-        if (OBB_DIR.isDirectory()) {
-            File[] paks = OBB_DIR.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".pak")
+        for (File dir : new File[]{new File(OBB_DIR, "PersistentDownloadDir"), OBB_DIR}) {
+            if (!dir.isDirectory()) continue;
+            File[] paks = dir.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".pak")
                     && new File(d, n).isFile() && new File(d, n).canRead() && new File(d, n).length() > 0);
-            if (paks != null) loose = paks.length;
+            if (paks != null && paks.length > loose) loose = paks.length;
         }
-        if (loose >= EXPECTED_DLC_PAKS) return loose;
-        try {
-            android.content.pm.ApplicationInfo ai = getPackageManager().getApplicationInfo(GameInstaller.GAME, 0);
-            if (ai.splitPublicSourceDirs != null) {
-                int splitPaks = 0;
-                for (String splitPath : ai.splitPublicSourceDirs) {
-                    if (splitPath == null) continue;
-                    File sf = new File(splitPath);
-                    if (!sf.isFile()) continue;
-                    try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(sf)))) {
-                        ZipEntry e;
-                        while ((e = zis.getNextEntry()) != null) {
-                            String en = e.getName().toLowerCase(Locale.ROOT);
-                            if (!e.isDirectory() && en.startsWith("assets/persistentdownloaddir/") && en.endsWith(".pak")) splitPaks++;
-                        }
-                    }
-                }
-                if (splitPaks > loose) return splitPaks;
-            }
-        } catch (Exception ignored) {}
         return loose;
     }
 }
