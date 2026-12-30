@@ -52,6 +52,8 @@ ERR_ROOM_VALIDATION = 302106
 ERR_ROOM_MOVE_MEMBER = 302113
 ERR_ROOM_MOVE_ONLOOKER = 302117
 ERR_ROOM_LOAD = 302122
+ERR_ROOM_CREATE = 302123
+ROOM_UDP_PORTS: dict[str, int] = {}
 ERR_RECRUIT_NOT_FOUND = 302504
 ERR_RECRUIT_FILTER_NO_MATCH = 302505
 
@@ -1097,7 +1099,7 @@ def room_check(pid: int) -> dict:
             "room_matching_map_ids": [1, 1, 3, 3, 4, 5],
             "team_types": [1, 3, 1, 3, 3, 3],
             "lower_max_member_counts": [1, 1, 1, 1, 1, 1],
-            "upper_max_member_counts": [75, 75, 75, 75, 18, 18],
+            "upper_max_member_counts": [2, 2, 2, 2, 2, 2],
             "room_matching_option_ids": [],
             "room_matching_option_section_ids": [],
             "section_types": [],
@@ -1130,8 +1132,14 @@ def room_create(host_id: int, req: dict) -> tuple[int, PrivateRoom, list[dict]]:
         bm_id = int(req.get("battle_mode_id", 6))
         rm_map_id = int(req.get("room_matching_map_id", 1))
         b_map_id = ROOM_MAP_TO_BATTLE_MAP.get(rm_map_id, 1)
-        team_type = int(req.get("team_type", 1))
-        max_members = int(req.get("max_member_count", 75 if bm_id != 14 else 18))
+        team_type = 1 if int(req.get("team_type", 1)) == 1 else 3
+        if sum(1 for r in ROOMS.values() if r.team_type == team_type) >= 7:
+            return ERR_ROOM_CREATE, None, side_notifs
+        pool = range(7777, 7784) if team_type == 1 else range(7784, 7791)
+        free_port = next((p for p in pool if p not in ROOM_UDP_PORTS.values()), None)
+        if free_port is None:
+            return ERR_ROOM_CREATE, None, side_notifs
+        max_members = 2
         battle_mode = 2 if bm_id == 14 else 1
 
         n_teams = max_members if team_type == 1 else max(1, (max_members + 2) // 3)
@@ -1156,7 +1164,7 @@ def room_create(host_id: int, req: dict) -> tuple[int, PrivateRoom, list[dict]]:
             is_limit_room_rating_group=bool(req.get("is_limit_room_rating_group", False)),
             is_open=bool(req.get("is_open", True)),
             is_changeable_onlooker=bool(req.get("is_changeable_onlooker", True)),
-            is_filled_bot=bool(req.get("is_filled_bot", True)),
+            is_filled_bot=True,
             matching_region_id=int(req.get("matching_region_id", 1)),
             chat_room_id=_alloc_room_chat_id(),
             team_names=team_names,
@@ -1175,6 +1183,7 @@ def room_create(host_id: int, req: dict) -> tuple[int, PrivateRoom, list[dict]]:
             is_registered=False,
         )
         ROOMS[key] = room
+        ROOM_UDP_PORTS[key] = free_port
         PLAYER_ROOM[host_id] = key
         return 0, room, side_notifs
 
@@ -1449,7 +1458,7 @@ def _leave_room_locked(pid: int) -> list[dict]:
         others = [mid for mid in list(room.members.keys()) if mid != pid]
         for mid in list(room.members.keys()):
             PLAYER_ROOM.pop(mid, None)
-        ROOMS.pop(room.room_key, None)
+        ROOMS.pop(room.room_key, None); ROOM_UDP_PORTS.pop(room.room_key, None)
         if others:
             notifs.append({
                 "recipients": others,

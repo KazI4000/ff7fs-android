@@ -3,7 +3,7 @@ set -euo pipefail
 
 HOST_IP="145.241.240.124"
 SSH_KEY="$HOME/.ssh/ff7fs_oracle_ed25519"
-REPO_DIR="/home/deck/ff7fs-android-main"
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 python3 -m py_compile "$REPO_DIR"/server/*.py
 scp -i "$SSH_KEY" "$REPO_DIR"/server/*.py "ubuntu@${HOST_IP}:/tmp/"

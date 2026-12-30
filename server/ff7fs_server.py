@@ -217,6 +217,9 @@ async def _dispatch_notifs(notifs: list[dict]):
 REGION_NAMES: dict[int, str] = {1: "EU", 2: "NA", 3: "ASIA"}
 MATCH_QUEUE: dict[tuple[int, int, int, int], dict] = {}
 PLAYER_QUEUE_KEY: dict[int, tuple[int, int, int, int]] = {}
+UDP_HOST_BY_PID: dict[int, tuple[str, int]] = {}
+UDP_PID_BY_HOST: dict[tuple[str, int], int] = {}
+UDP_PORT_SESSIONS: dict[int, dict] = {p: {"host_pid": 0, "host_ip": "", "guest_addrs": set(), "tr": None} for p in range(7777, 7791)}
 UDP_RELAY_STATE: dict[str, object] = {"host_pid": 0, "host_ip": "", "host_udp_addr": None, "guest_addrs": set(), "packets_relayed": 0}
 # Players currently traveling/playing inside a battle (do NOT dissolve party on Lobby WS close!)
 IN_MATCH_PLAYERS: set[int] = set()
@@ -360,6 +363,7 @@ async def _launch_battle_group(
     override_max_players: int | None = None,
     override_fill_bot: int | None = None,
     send_start_notif: bool = True,
+    relay_port: int = 7777,
 ):
     """Launch a solo or multi-player cross-play match with Pre-Battle Virtual Lobby."""
     pids = list(dict.fromkeys(int(p) for p in participant_ids))
@@ -404,7 +408,7 @@ async def _launch_battle_group(
     if guests and host_ip not in ("127.0.0.1", "localhost", ""):
         h_ip = (mp_state.PEER_INFO.get(int(host_pid)) or {}).get("remote_ip", "")
         prev = UDP_RELAY_STATE.get("host_udp_addr") if UDP_RELAY_STATE.get("host_pid") == int(host_pid) else None
-        UDP_RELAY_STATE.update({"host_pid": int(host_pid), "host_ip": h_ip, "host_udp_addr": prev, "guest_addrs": set()})
+        UDP_RELAY_STATE.update({"host_pid": int(host_pid), "host_ip": h_ip, "host_udp_addr": prev, "guest_addrs": set()}); UDP_PORT_SESSIONS.get(int(relay_port), {}).update({"host_pid": int(host_pid), "host_ip": h_ip, "guest_addrs": set()})
     await asyncio.sleep(0.35)
     # 1. Host opens ListenServer map (starts Pre-Battle Virtual Lobby on UDP 7777)
     await push_ws_to_player(host_pid, "notification/matching/succeed", {
@@ -444,7 +448,7 @@ async def _launch_battle_group(
                 "player_session_id": f"local_player_session_{gpid}",
                 "players": pids,
                 "ip_address": host_ip,
-                "port": 7777,
+                "port": int(relay_port),
             })
             if idx + 1 < len(guests):
                 await asyncio.sleep(1.5)
@@ -1997,9 +2001,9 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
                 r_mode = room.battle_mode_id
                 r_map = room.battle_map_id
                 r_team = room.team_type
-                r_max = room.max_member_count
-                r_bot = 1 if room.is_filled_bot else 0
+                r_bot = 1
                 r_reg = room.matching_region_id
+                r_port = mp_state.ROOM_UDP_PORTS.get(room.room_key, 7777)
 
             async def _room_entry():
                 await asyncio.sleep(0.1)
@@ -2012,7 +2016,7 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
                     await asyncio.sleep(0.2)
                     await _launch_battle_group(
                         room_pids, me_pid, r_mode, r_map, r_team, r_reg,
-                        override_max_players=r_max, override_fill_bot=r_bot,
+                        override_max_players=None, override_fill_bot=r_bot, relay_port=r_port,
                     )
 
             asyncio.create_task(_room_entry())
@@ -3117,31 +3121,43 @@ async def start_servers(host: str, http_port: int, https_port: int):
 
     relay_port = int(mp_db.get_server_config().get("udp_relay_port", 7777))
     if relay_port > 0:
-        class _UdpRelay(asyncio.DatagramProtocol):
-            def connection_made(self, t): self.t = t
-            def datagram_received(self, data, addr):
-                hip, hudp, gs = str(UDP_RELAY_STATE.get("host_ip") or ""), UDP_RELAY_STATE.get("host_udp_addr"), UDP_RELAY_STATE["guest_addrs"]
-                if data.startswith(b"FF7H"):
-                    pid_val = int(data[4:].strip() or 0) if data[4:].strip().isdigit() else 0
-                    if pid_val: UDP_RELAY_STATE["host_pid"] = pid_val
-                    UDP_RELAY_STATE["host_ip"], UDP_RELAY_STATE["host_udp_addr"] = addr[0], addr
-                    gs.discard(addr)
-                    print(f"         [UDP_RELAY] Host registered pid={pid_val} udp_addr={addr[0]}:{addr[1]}", flush=True)
-                    return
-                if hudp and addr == hudp:
-                    for g in list(gs): self.t.sendto(data, g)
-                else:
+        def _make_relay(bp: int):
+            class _UdpRelay(asyncio.DatagramProtocol):
+                def connection_made(self, t):
+                    self.t = t
+                    if bp in UDP_PORT_SESSIONS: UDP_PORT_SESSIONS[bp]["tr"] = t
+                def datagram_received(self, data, addr):
+                    s = UDP_PORT_SESSIONS.get(bp) or {}
+                    if data.startswith(b"FF7H"):
+                        pid_val = int(data[4:].strip() or 0) if data[4:].strip().isdigit() else 0
+                        if pid_val:
+                            UDP_HOST_BY_PID[pid_val] = addr
+                            UDP_PID_BY_HOST[addr] = pid_val
+                            UDP_RELAY_STATE["host_pid"] = pid_val
+                        UDP_RELAY_STATE["host_ip"], UDP_RELAY_STATE["host_udp_addr"] = addr[0], addr
+                        print(f"         [UDP_RELAY:{bp}] Host registered pid={pid_val} addr={addr}", flush=True)
+                        return
+                    hpid = UDP_PID_BY_HOST.get(addr)
+                    if hpid:
+                        for ps in UDP_PORT_SESSIONS.values():
+                            if ps.get("host_pid") == hpid and ps.get("tr"):
+                                for g in list(ps["guest_addrs"]): ps["tr"].sendto(data, g)
+                        return
+                    hp = int(s.get("host_pid") or UDP_RELAY_STATE.get("host_pid") or 0)
+                    hudp = UDP_HOST_BY_PID.get(hp) or UDP_RELAY_STATE.get("host_udp_addr")
+                    gs = s.get("guest_addrs") if isinstance(s.get("guest_addrs"), set) else UDP_RELAY_STATE["guest_addrs"]
                     if addr not in gs:
                         gs.add(addr)
-                        print(f"         [UDP_RELAY] Guest connected udp_addr={addr[0]}:{addr[1]} -> host={hudp}", flush=True)
-                    tgt = hudp or ((hip, 7777) if hip else None)
-                    if tgt: self.t.sendto(data, tgt)
-                UDP_RELAY_STATE["packets_relayed"] = int(UDP_RELAY_STATE.get("packets_relayed", 0)) + 1
-        try:
-            await asyncio.get_running_loop().create_datagram_endpoint(_UdpRelay, local_addr=(host, relay_port))
-            print(f"[FF7FS Server] UDP   relay listening on udp://{host}:{relay_port}", flush=True)
-        except OSError as e:
-            print(f"[FF7FS Server] UDP   relay skipped ({e})", flush=True)
+                        print(f"         [UDP_RELAY:{bp}] Guest connected addr={addr} -> host={hudp}", flush=True)
+                    base_tr = (UDP_PORT_SESSIONS.get(7777) or {}).get("tr") or self.t
+                    if hudp and base_tr: base_tr.sendto(data, hudp)
+            return _UdpRelay
+        for p_num in range(relay_port, relay_port + 14):
+            try:
+                await asyncio.get_running_loop().create_datagram_endpoint(_make_relay(p_num), local_addr=(host, p_num))
+            except OSError:
+                pass
+        print(f"[FF7FS Server] UDP   relay listening on udp://{host}:{relay_port}-{relay_port+13}", flush=True)
     class _UdpProbe(asyncio.DatagramProtocol):
         def connection_made(self, t): self.t = t
         def datagram_received(self, data, addr):
