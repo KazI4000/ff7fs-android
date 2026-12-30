@@ -28,7 +28,7 @@ DEFAULT_SERVER_CONFIG = {
     "server_password": "",           # Empty = open LAN/personal server; non-empty = requires password
     "max_players": 32,
     "matching_wait_seconds": 60,     # Pre-battle virtual lobby wait time for 2+ human players
-    "queue_wait_seconds": 60,         # Solo matchmaking queue window when 2+ players are online
+    "queue_wait_seconds": 20,         # Solo matchmaking queue window when 2+ players are online
     "host_boot_delay_sec": 3.5,      # Delay before Guests connect to Host's UE4 ListenServer (UDP 7777)
     "new_account_unlock_all": False, # Anti-gacha progression: Shop/Box unlocked, Season Pass earned by playing
     "public_host": "",               # Optional LAN/Tailscale/public IP advertised to remote UE4 clients
