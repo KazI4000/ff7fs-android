@@ -2,6 +2,11 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.4.12](https://github.com) — 2026-12-30
+
+### Fixed
+- **Amazon Fire Max & Low-RAM Boot Crash (`patches/apk/patch_android.py`):** Neutralized `GameActivity.onTrimMemory` in smali so early OS memory-trim callbacks during startup no longer dereference uninitialized UE4 pointers (`SIGSEGV` in `nativeOnTrimMemory`).
+
 ## [FF7FS Android Setup v1.4.11](https://github.com) — 2026-12-30
 
 ### Added
