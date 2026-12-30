@@ -262,7 +262,7 @@ def ensure_account_with_state(player_id: int, uuid: str, state: dict, account_na
         return int(player_id)
 
 
-def get_or_create_account(uuid: str, default_state_factory, account_name: str = "", password: str = "") -> tuple[int, bool]:
+def get_or_create_account(uuid: str, default_state_factory, account_name: str = "", password: str = "", can_register=None) -> tuple[int, bool]:
     """Resolve an existing account by UUID (or account_name) or allocate a new player_id >= 100001.
 
     Returns (player_id, created_new).
@@ -301,6 +301,9 @@ def get_or_create_account(uuid: str, default_state_factory, account_name: str = 
                 conn.execute("UPDATE accounts SET uuid = ? WHERE player_id = 100001", (uuid_clean,))
                 conn.commit()
                 return 100001, False
+
+        if callable(can_register) and not can_register():
+            raise OverflowError("Registration rate limit exceeded")
 
         # 3. Allocate next player_id starting at 100001
         row = conn.execute("SELECT MAX(player_id) AS m FROM accounts").fetchone()

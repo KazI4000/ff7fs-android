@@ -1722,15 +1722,32 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
 
         # Ensure legacy player.json (100001) is migrated before binding first client
         player_db.load_player(PLAYER_ID_INT)
+        remote_ip = (request.remote or "unknown").strip()
+
+        def _allow_new_registration() -> bool:
+            now_t = time.time()
+            reg_log = STATE.setdefault("ip_reg_timestamps", {})
+            recent = [t for t in reg_log.get(remote_ip, []) if now_t - t < 3600]
+            if len(recent) >= 5:
+                reg_log[remote_ip] = recent
+                return False
+            recent.append(now_t)
+            reg_log[remote_ip] = recent
+            return True
+
         try:
             pid, created = mp_db.get_or_create_account(
                 client_uuid,
                 player_db.make_new_account_state,
                 account_name=acct_name,
                 password=acct_pw,
+                can_register=_allow_new_registration,
             )
         except PermissionError:
             return web.json_response({"error": "invalid_account_password"}, status=403)
+        except OverflowError:
+            print(f"         !! /bridge/session rate-limited new account from {remote_ip}", flush=True)
+            return web.json_response({"error": "rate_limit_exceeded"}, status=429)
 
         native_sid = f"ns_{pid}_{secrets.token_hex(8)}"
         shared_tok = ninja_codec.derive_shared_token(SHARED_SECURITY_KEY_B64, native_sid)
@@ -3128,6 +3145,8 @@ async def start_servers(host: str, http_port: int, https_port: int):
                 self.t = tr
 
             def datagram_received(self, data, addr):
+                if not data or len(data) > 1400:
+                    return
                 if data.startswith(b"FF7H"):
                     pid_val = int(data[4:].strip() or 0) if data[4:].strip().isdigit() else 0
                     if pid_val:
@@ -3175,7 +3194,18 @@ async def start_servers(host: str, http_port: int, https_port: int):
     except OSError as e:
         print(f"[FF7FS Server] UDP   probe skipped ({e})", flush=True)
     print(f"[FF7FS Server] Logging all traffic to {REQUEST_LOG}", flush=True)
+    async def _prune_rooms_loop():
+        while True:
+            await asyncio.sleep(60)
+            try:
+                notifs = mp_state.prune_idle_rooms(max_idle_sec=600)
+                if notifs:
+                    await _dispatch_notifs(notifs)
+            except Exception as exc:
+                print(f"[FF7FS Server] Room prune warning: {exc}", flush=True)
+
     asyncio.create_task(_watch_update_trigger())
+    asyncio.create_task(_prune_rooms_loop())
     while True:
         await asyncio.sleep(3600)
 

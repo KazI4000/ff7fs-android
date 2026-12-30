@@ -1079,8 +1079,33 @@ def _build_room_load_data(room: PrivateRoom) -> dict:
     }
 
 
+def prune_idle_rooms(max_idle_sec: int = 600) -> list[dict]:
+    """Expire empty or idle private rooms after max_idle_sec (default 10 min)."""
+    now = time.time()
+    notifs: list[dict] = []
+    with _lock:
+        for rkey, room in list(ROOMS.items()):
+            if room.is_matching:
+                continue
+            idle_age = now - float(getattr(room, "last_activity", None) or getattr(room, "created_at", now))
+            if not room.members or idle_age >= max_idle_sec:
+                members = list(room.members.keys())
+                for mid in members:
+                    PLAYER_ROOM.pop(mid, None)
+                ROOMS.pop(rkey, None)
+                ROOM_UDP_PORTS.pop(rkey, None)
+                if members:
+                    notifs.append({
+                        "recipients": members,
+                        "path": "notification/room/close",
+                        "payload": {"state_code": 0, "st_player_id": room.host_id},
+                    })
+    return notifs
+
+
 def room_check(pid: int) -> dict:
     pid = int(pid)
+    prune_idle_rooms()
     with _lock:
         key = PENDING_ROOM_KEYS.get(pid)
         if not key or key in ROOMS:
@@ -1117,7 +1142,7 @@ def room_check(pid: int) -> dict:
 
 def room_create(host_id: int, req: dict) -> tuple[int, PrivateRoom, list[dict]]:
     host_id = int(host_id)
-    side_notifs: list[dict] = []
+    side_notifs: list[dict] = prune_idle_rooms()
     with _lock:
         # Leave any existing party or room first
         if get_party(host_id):
@@ -1169,6 +1194,8 @@ def room_create(host_id: int, req: dict) -> tuple[int, PrivateRoom, list[dict]]:
             option_section_ids=list(req.get("room_matching_option_section_ids") or []),
             option_values=list(req.get("values") or []),
         )
+        room.created_at = time.time()
+        room.last_activity = room.created_at
         room.members[host_id] = RoomMember(
             player_id=host_id,
             name=st.get("name", f"SOLDIER_{host_id}"),
@@ -1254,6 +1281,7 @@ def _join_room_by_key_locked(pid: int, room_key: str) -> tuple[int, list[dict]]:
         ptype, tnum = _next_free_team_slot(room)
         st = _load_player_state(pid)
         summ = mp_db.get_player_summary(pid) or {}
+        room.last_activity = time.time()
         m = RoomMember(
             player_id=pid,
             name=st.get("name", f"SOLDIER_{pid}"),
