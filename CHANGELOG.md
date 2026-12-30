@@ -2,6 +2,15 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.4.11](https://github.com) — 2026-12-30
+
+### Added
+- **14-Room UDP 7777 Multiplexed Relay (`server/mp_state.py`, `server/ff7fs_server.py`):** Configured on-demand Private Rooms into **7 × 1v1** (`team_type = 1`, `Team 1` vs `Team 2`) and **7 × Co-op** (`team_type = 3`, `Team 1` duo), capped at `max_member_count = 2` with automatic AI bot fill (`is_filled_bot = True`), and multiplexed all rooms over `UDP 7777` (`UDP_HOST_BY_PID` / `UDP_GUESTS_BY_HOST`) with zero Oracle VCN firewall changes or APK rebuilds.
+- **Automated Live & Stress Verification (`tools/test_live_14_rooms.py`, `tools/stress_test_14_rooms.py`):** Added end-to-end automated functional and 28-account capacity/UDP burst verification scripts against `145.241.240.124:18080` and verified live 2-device gameplay (`Honor 400 Pro` + `Amazon Fire Max`).
+
+### Changed
+- **Documentation & Regional Relay Notice (`README.md`):** Updated multiplayer setup instructions covering **Public Internet Matchmaking (`EU` queue)**, **Private Match Rooms (`1v1` & `Co-op`)**, **LAN/Tailscale**, and noted that the public relay (`145.241.240.124:18080`) is currently hosted in **EU / UK** (players outside Europe are welcome to test, with higher ping until additional regional relays launch).
+
 ## [FF7FS Android Setup v1.4.6](https://github.com) — 2026-12-28
 
 ### Added

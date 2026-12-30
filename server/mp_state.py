@@ -1135,10 +1135,7 @@ def room_create(host_id: int, req: dict) -> tuple[int, PrivateRoom, list[dict]]:
         team_type = 1 if int(req.get("team_type", 1)) == 1 else 3
         if sum(1 for r in ROOMS.values() if r.team_type == team_type) >= 7:
             return ERR_ROOM_CREATE, None, side_notifs
-        pool = range(7777, 7784) if team_type == 1 else range(7784, 7791)
-        free_port = next((p for p in pool if p not in ROOM_UDP_PORTS.values()), None)
-        if free_port is None:
-            return ERR_ROOM_CREATE, None, side_notifs
+        free_port = 7777
         max_members = 2
         battle_mode = 2 if bm_id == 14 else 1
 
