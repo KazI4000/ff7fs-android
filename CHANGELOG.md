@@ -2,6 +2,15 @@
 
 All notable changes to **FF7FS Android** are documented in this file.
 
+## [FF7FS Android Setup v1.4.13](https://github.com) — 2026-12-31
+
+### Fixed
+- **Guest High-Elevation Floor-Stream Hold (`patches/lua/Battle/BattleSystem.lua.patch`):** Added `MyClass:ff7fsTickGuestFloorStreamHold` to hold descending Guest players below parachute altitude (`loc.Z < 44,000.0`) in `MOVE_Flying` (`Z` pinned) until `ECC_WorldStatic` floor collision streams in within `1,400` units below the player (preventing false floor hits on the Sector 7 slums beneath Midgar Upper Plate), then snap to `floorZ + 95.0` and restore `MOVE_Walking`.
+
+### Added
+- **Native UDP 7777 Bidirectional Relay Bridge (`quest_host/ff7fs_host.c`, `patches/lua/System/ConnectionManager.lua.patch`, `patches/config/Engine.ini`, `server/ff7fs_server.py`):** Added a native bidirectional UDP `7777` relay bridge (`wan_fd` <-> `127.0.0.1:7777`), dynamic `ff7fsGetFilesDir()` config/trigger path lookup, `[URL] Port=7777`, and `>1400 B` UDP datagram forwarding so symmetric-NAT/CGNAT mobile phones can host ListenServers reliably over the public relay.
+- **Cross-Platform Linux/Bazzite APK Build Support (`bootstrap/build_android.py`, `quest_prep/prep_tools.py`):** Invoked `java -jar apktool` and `javac`/`java` directly when running on Linux/macOS instead of Windows `.bat`/`.exe` wrappers.
+
 ## [FF7FS Android Setup v1.4.12](https://github.com) — 2026-12-30
 
 ### Fixed
