@@ -70,7 +70,7 @@ def build_dextool() -> str:
     if not (stamp.is_file() and stamp.read_text(encoding="ascii") == digest):
         CLASSES.mkdir(parents=True, exist_ok=True)
         jdk = toolchain.jdk_bin()
-        subprocess.run([str(jdk / "javac.exe"), "--release", "11", "-Xlint:all", "-Werror", "-cp", cp,
+        subprocess.run([str(jdk / ("javac.exe" if __import__("os").name == "nt" else "javac")), "--release", "11", "-Xlint:all", "-Werror", "-cp", cp,
                         "-d", str(CLASSES), *map(str, sources)], check=True)
         stamp.write_text(digest, encoding="ascii")
         print(f"[prep_tools] Compiled {len(sources)} Java source(s) into {CLASSES.relative_to(ROOT)}", flush=True)
@@ -79,7 +79,7 @@ def build_dextool() -> str:
 
 def run_dextool(*args: str) -> None:
     """Run DexTool on the PC (the Quest app calls the same class in-process)."""
-    java = toolchain.jdk_bin() / "java.exe"
+    java = toolchain.jdk_bin() / ("java.exe" if __import__("os").name == "nt" else "java")
     subprocess.run([str(java), "-Xmx2g", "-cp", build_dextool(), "io.github.kazi4000.ff7fsandroid.DexTool", *args],
                    check=True)
 

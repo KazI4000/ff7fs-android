@@ -26,6 +26,7 @@
 #include <netinet/in.h>
 #include <jni.h>
 #include <limits.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -422,30 +423,91 @@ static void write_device_ips(void) {
     mkdirs("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs");
     write_file("/data/data/com.square_enix.android_googleplay.ff7fsww/files/ff7fs/device_ips.txt", out, strlen(out));
 }
+typedef struct {
+    char ip[128];
+    int pid;
+    uint64_t gen;
+} udp_bridge_cfg_t;
+
+static volatile uint64_t g_udp_bridge_gen = 0;
+
+static void *udp_bridge_thread(void *arg) {
+    udp_bridge_cfg_t *cfg = (udp_bridge_cfg_t *)arg;
+    int wan_fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    int lan_fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (wan_fd < 0 || lan_fd < 0) {
+        if (wan_fd >= 0) close(wan_fd);
+        if (lan_fd >= 0) close(lan_fd);
+        free(cfg);
+        return NULL;
+    }
+    struct sockaddr_in wan_dst = {0}, lan_dst = {0};
+    wan_dst.sin_family = AF_INET;
+    wan_dst.sin_port = htons(7777);
+    if (inet_pton(AF_INET, cfg->ip, &wan_dst.sin_addr) != 1) {
+        close(wan_fd); close(lan_fd); free(cfg);
+        return NULL;
+    }
+    lan_dst.sin_family = AF_INET;
+    lan_dst.sin_port = htons(7777);
+    lan_dst.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+    char pkt[64];
+    int plen = snprintf(pkt, sizeof pkt, "FF7H%d", cfg->pid);
+    for (int i = 0; i < 3; i++) {
+        sendto(wan_fd, pkt, (size_t)plen, 0, (struct sockaddr *)&wan_dst, sizeof wan_dst);
+        usleep(30000);
+    }
+    LOGI("udp_bridge started %s <-> %s:7777 <-> 127.0.0.1:7777", pkt, cfg->ip);
+
+    struct pollfd pfds[2] = {
+        { .fd = wan_fd, .events = POLLIN },
+        { .fd = lan_fd, .events = POLLIN },
+    };
+    uint8_t buf[2048];
+    int idle_ticks = 0;
+    while (g_udp_bridge_gen == cfg->gen && idle_ticks < 900) {
+        int rc = poll(pfds, 2, 1000);
+        if (rc < 0) break;
+        if (rc == 0) {
+            idle_ticks++;
+            if ((idle_ticks % 2) == 0) {
+                sendto(wan_fd, pkt, (size_t)plen, 0, (struct sockaddr *)&wan_dst, sizeof wan_dst);
+            }
+            continue;
+        }
+        idle_ticks = 0;
+        if (pfds[0].revents & POLLIN) {
+            ssize_t n = recvfrom(wan_fd, buf, sizeof buf, 0, NULL, NULL);
+            if (n > 0) sendto(lan_fd, buf, (size_t)n, 0, (struct sockaddr *)&lan_dst, sizeof lan_dst);
+        }
+        if (pfds[1].revents & POLLIN) {
+            ssize_t n = recvfrom(lan_fd, buf, sizeof buf, 0, NULL, NULL);
+            if (n > 0) sendto(wan_fd, buf, (size_t)n, 0, (struct sockaddr *)&wan_dst, sizeof wan_dst);
+        }
+    }
+    LOGI("udp_bridge stopped pid=%d gen=%llu", cfg->pid, (unsigned long long)cfg->gen);
+    close(wan_fd);
+    close(lan_fd);
+    free(cfg);
+    return NULL;
+}
+
 static void handle_udp_punch(void) {
     char trigger[PATH_MAX], line[256] = "";
     snprintf(trigger, sizeof trigger, "%s/ff7fs_udp_punch.txt", g_files);
     if (read_text(trigger, line, sizeof line) != 0) return;
     unlink(trigger);
-    char ip[128] = ""; int pid = 0;
-    if (sscanf(line, "%127s %d", ip, &pid) < 1 || !ip[0]) return;
-    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
-    if (fd < 0) return;
-    int yes = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
-#ifdef SO_REUSEPORT
-    setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &yes, sizeof yes);
-#endif
-    struct sockaddr_in ba = {0}, dst = {0};
-    ba.sin_family = AF_INET; ba.sin_addr.s_addr = htonl(INADDR_ANY); ba.sin_port = htons(7777);
-    bind(fd, (struct sockaddr *)&ba, sizeof ba);
-    dst.sin_family = AF_INET; dst.sin_port = htons(7777);
-    if (inet_pton(AF_INET, ip, &dst.sin_addr) == 1) {
-        char pkt[64]; int plen = snprintf(pkt, sizeof pkt, "FF7H%d", pid);
-        for (int i = 0; i < 3; i++) { sendto(fd, pkt, (size_t)plen, 0, (struct sockaddr *)&dst, sizeof dst); usleep(40000); }
-        LOGI("udp_punch sent %s to %s:7777", pkt, ip);
+    udp_bridge_cfg_t *cfg = calloc(1, sizeof *cfg);
+    if (!cfg) return;
+    if (sscanf(line, "%127s %d", cfg->ip, &cfg->pid) < 1 || !cfg->ip[0]) {
+        free(cfg);
+        return;
     }
-    close(fd);
+    cfg->gen = ++g_udp_bridge_gen;
+    pthread_t tid;
+    if (pthread_create(&tid, NULL, udp_bridge_thread, cfg) == 0) pthread_detach(tid);
+    else free(cfg);
 }
 static void write_server_url(const char *url);
 static void *ui_trigger_thread(void *arg) {

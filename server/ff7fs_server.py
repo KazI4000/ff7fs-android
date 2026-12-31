@@ -3145,7 +3145,7 @@ async def start_servers(host: str, http_port: int, https_port: int):
                 self.t = tr
 
             def datagram_received(self, data, addr):
-                if not data or len(data) > 1400:
+                if not data:
                     return
                 if data.startswith(b"FF7H"):
                     pid_val = int(data[4:].strip() or 0) if data[4:].strip().isdigit() else 0
