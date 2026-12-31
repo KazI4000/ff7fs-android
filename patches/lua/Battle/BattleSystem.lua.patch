@@ -55,15 +55,109 @@
  
  		self._announceFunction = nil
  		self._battleEventFunction = nil
-@@ -133,8 +163,1405 @@
+@@ -133,8 +163,1499 @@
  	-----------------------------------------------------
  	-- tick
  	-----------------------------------------------------
 +	-- [FF7FS local preservation] Audit native BR bots and supply navigation invokers.
 +	-- Counts and announcements are owned by the game; never synthesize either here.
++
++	-- [FF7FS local preservation] Hold Guest (ROLE_AutonomousProxy) in MOVE_Flying with Z pinned
++	-- when WorldComposition floor tiles (e.g. Midgar Upper Plate Z~39300-40337) finish streaming
++	-- in after parachute exit, preventing fall-through until static collision is loaded.
++	function MyClass:ff7fsTickGuestFloorStreamHold( dt )
++		local clock = self._ff7fsBotClock or 0.0
++		if clock < ( self._ff7fsGuestHoldNextTick or 0.0 ) then return end
++		self._ff7fsGuestHoldNextTick = clock + ( self._ff7fsGuestHoldActive and 0.03 or 0.12 )
++
++		pcall( function()
++			local myPs = UEDataStore and UEDataStore.getPlayerState and UEDataStore.getPlayerState() or nil
++			if not isValid( myPs ) then return end
++			if myPs.GetPlayerBattleState == nil or myPs:GetPlayerBattleState() ~= EStPlayerBattleState.Battle then return end
++			local player = myPs:GetCurrentCharacter()
++			if not isValid( player ) then return end
++			local mv = player.CharacterMovement
++			if not isValid( mv ) then return end
++
++			local loc = player:K2_GetActorLocation()
++			if loc == nil or loc.Z == nil then return end
++
++			-- Skip high-altitude parachute/bus phase (Midgar upper plate max ~42,000; parachute opens >55,000)
++			if loc.Z > 44000.0 and not self._ff7fsGuestHoldActive then return end
++
++			if self._ff7fsGuestStaticObjTypes == nil then
++				if StBattleLibrary ~= nil and StBattleLibrary.GetEmptyTraceSignalObjectTypes ~= nil and ECollisionChannel ~= nil then
++					local ot = StBattleLibrary.GetEmptyTraceSignalObjectTypes()
++					if ot ~= nil and ot.Add ~= nil then
++						ot:Add( StBattleLibrary.ConvertToObjectType( ECollisionChannel.ECC_WorldStatic ) )
++						self._ff7fsGuestStaticObjTypes = ot
++					end
++				end
++			end
++			local objTypes = self._ff7fsGuestStaticObjTypes
++			if objTypes == nil or CommonUtility == nil or CommonUtility.useLineTraceSingle == nil then return end
++
++			local ign = StBattleLibrary.GetEmptyTraceSignalIgnoreActors()
++			if ign ~= nil and ign.Add ~= nil then ign:Add( player ) end
++
++			local okT, isHit, hitRes = pcall(
++				CommonUtility.useLineTraceSingle,
++				FVector( loc.X, loc.Y, loc.Z + 40.0 ),
++				FVector( loc.X, loc.Y, loc.Z - 1400.0 ),
++				objTypes, ign, false
++			)
++			local hasFloor = ( okT and isHit == true and hitRes ~= nil and hitRes.ImpactPoint ~= nil and hitRes.ImpactPoint.Z ~= nil )
++
++			if not hasFloor then
++				local isFallingNow = ( mv.IsFalling ~= nil and mv:IsFalling() == true )
++				if isFallingNow or self._ff7fsGuestHoldActive then
++					if not self._ff7fsGuestHoldActive then
++						self._ff7fsGuestHoldActive = true
++						self._ff7fsGuestHoldPinZ = loc.Z
++						self._ff7fsGuestHoldUntil = clock + 3.5
++						if ff7fsLog then
++							pcall( ff7fsLog, string.format( "[GuestFloorHold] START waiting for tile collision at X=%.0f Y=%.0f Z=%.0f", loc.X, loc.Y, loc.Z ) )
++						end
++					end
++					if clock >= ( self._ff7fsGuestHoldUntil or 0.0 ) then
++						self._ff7fsGuestHoldActive = false
++						if EMovementMode ~= nil and mv.SetMovementMode ~= nil then
++							pcall( mv.SetMovementMode, mv, EMovementMode.MOVE_Walking, 0 )
++						end
++						return
++					end
++					if EMovementMode ~= nil and mv.SetMovementMode ~= nil then
++						pcall( mv.SetMovementMode, mv, EMovementMode.MOVE_Flying, 0 )
++					end
++					if mv.StopMovementImmediately ~= nil then
++						pcall( mv.StopMovementImmediately, mv )
++					end
++					local pinZ = self._ff7fsGuestHoldPinZ or loc.Z
++					if math.abs( loc.Z - pinZ ) > 5.0 then
++						pcall( player.K2_SetActorLocation, player, FVector( loc.X, loc.Y, pinZ ), false, FHitResult(), true )
++					end
++				end
++			elseif self._ff7fsGuestHoldActive then
++				local floorZ = hitRes.ImpactPoint.Z
++				self._ff7fsGuestHoldActive = false
++				local snapZ = floorZ + 95.0
++				if loc.Z < snapZ then
++					pcall( player.K2_SetActorLocation, player, FVector( loc.X, loc.Y, snapZ ), false, FHitResult(), true )
++				end
++				if EMovementMode ~= nil and mv.SetMovementMode ~= nil then
++					pcall( mv.SetMovementMode, mv, EMovementMode.MOVE_Walking, 0 )
++				end
++				if ff7fsLog then
++					pcall( ff7fsLog, string.format( "[GuestFloorHold] RELEASED onto streamed floor Z=%.0f (player Z=%.0f)", floorZ, snapZ ) )
++				end
++			end
++		end )
++	end
++
  	function MyClass:tick( dt )
 -
 +		self._ff7fsBotClock = ( self._ff7fsBotClock or 0 ) + dt
++		self:ff7fsTickGuestFloorStreamHold( dt )
 +		-- [FF7FS local preservation] Signal multiplayer server once ListenServer map is ticking cleanly
 +		if not self._ff7fsHostReadySent and self._ff7fsBotClock >= 2.0 then
 +			self._ff7fsHostReadySent = true
@@ -1462,7 +1556,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -197,6 +1624,113 @@
+@@ -197,6 +1718,113 @@
  		end
  
  		self._scene._battlePlayerDataStore:setTeamRank( event.Value )
@@ -1576,7 +1670,7 @@
  	end
  
  	-----------------------------------------------------
-@@ -760,6 +2294,289 @@
+@@ -760,6 +2388,289 @@
  	end
  
  	-----------------------------------------------------
@@ -1866,7 +1960,7 @@
  	-- onAnnounceRoundStart
  	-----------------------------------------------------
  	function MyClass:onAnnounceRoundStart( event )
-@@ -770,6 +2587,8 @@
+@@ -770,6 +2681,8 @@
  		end
  
  		local round				= math.floor( event.Value )
@@ -1875,7 +1969,7 @@
  		local playerCount		= math.floor( event.Value2 )
  		local isLastBattle		= math.floor( event.Value3 ) > 0
  		local isForceProceeded	= math.floor( event.Value4 ) > 0
-@@ -1132,4 +2951,877 @@
+@@ -1132,4 +3045,877 @@
  		end
  	end
  
