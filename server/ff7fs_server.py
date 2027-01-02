@@ -229,6 +229,8 @@ IN_MATCH_PLAYERS: set[int] = set()
 HOST_READY_EVENTS: dict[int, asyncio.Event] = {}
 # Per-host queue of guest PIDs whose unique avatar/skin JSON must be armed on the host before they connect
 MATCH_PENDING_GUESTS: dict[int, list[int]] = {}
+# Latest Guest grid cell / floor telemetry keyed by guest_pid
+GUEST_TILE_STATE: dict[int, dict[str, object]] = {}
 GUEST_ARMED_EVENTS: dict[tuple[int, int], asyncio.Event] = {}
 # Latest Team Chat message per party/room for Laya AI Companion order understanding
 LAST_TEAM_CHAT: dict[str, dict] = {}
@@ -1328,6 +1330,27 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
     if request.path == "/mp/regions":
         return web.json_response({"ok": True, "regions": [{"id": rk, "code": rn, "queued": sum(len(b.get("players", [])) for (rid, *_), b in MATCH_QUEUE.items() if rid == rk)} for rk, rn in REGION_NAMES.items()]})
 
+    if request.path == "/mp/match/guest_tile":
+        jbody = decoded_json if isinstance(decoded_json, dict) else {}
+        gpid = int(jbody.get("player_id") or player_db.current_player_id() or 0)
+        if gpid > 0:
+            GUEST_TILE_STATE[gpid] = {
+                "player_id": gpid, "pid": str(jbody.get("pid") or ""),
+                "x": float(jbody.get("x") or 0.0),
+                "y": float(jbody.get("y") or 0.0),
+                "z": float(jbody.get("z") or 0.0),
+                "gx": int(jbody.get("gx") if jbody.get("gx") is not None else -1),
+                "gy": int(jbody.get("gy") if jbody.get("gy") is not None else -1),
+                "has_floor": bool(jbody.get("has_floor")),
+                "ts": time.time(),
+            }
+        return web.json_response({"ok": True})
+
+    if request.path == "/mp/match/host_guest_tiles":
+        now = time.time()
+        active = [v for v in GUEST_TILE_STATE.values() if (now - float(v.get("ts") or 0.0)) < 15.0]
+        return web.json_response({"ok": True, "guests": active})
+
     if request.path == "/mp/match/host_ready":
         jbody = decoded_json if isinstance(decoded_json, dict) else {}
         pid = int(jbody.get("player_id") or player_db.current_player_id() or 0)
@@ -1724,11 +1747,20 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
         player_db.load_player(PLAYER_ID_INT)
         remote_ip = (request.remote or "unknown").strip()
 
+        reg_allowlist = {
+            ip.strip()
+            for ip in os.environ.get("FF7FS_REG_ALLOWLIST_IPS", "").split(",")
+            if ip.strip()
+        }
+        reg_max = int(os.environ.get("FF7FS_REG_MAX_PER_HOUR", "5"))
+
         def _allow_new_registration() -> bool:
+            if remote_ip in reg_allowlist:
+                return True
             now_t = time.time()
             reg_log = STATE.setdefault("ip_reg_timestamps", {})
             recent = [t for t in reg_log.get(remote_ip, []) if now_t - t < 3600]
-            if len(recent) >= 5:
+            if len(recent) >= reg_max:
                 reg_log[remote_ip] = recent
                 return False
             recent.append(now_t)

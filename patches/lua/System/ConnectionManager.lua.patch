@@ -173,7 +173,7 @@
  		SceneManager.getInstance():saveTravelOrNetworkErrorData( self.ErrorType.TRAVEL, errorCode, errorString )
  	end
  
-@@ -1653,7 +1731,156 @@
+@@ -1653,7 +1731,167 @@
  	-----------------------------------------------------
  	function MyClass:networkFailed( errorCode, errorString )
  
@@ -284,6 +284,17 @@
 +	-- [FF7FS local preservation] notifyMatchHostReady
 +	-- Also arms the next joining guest's unique skin/avatar JSON on the ListenServer host!
 +	-----------------------------------------------------
++	function MyClass:reportGuestTile( payload )
++		local body = payload or {}
++		body.player_id = tonumber( UEDataStore and UEDataStore.getPlayerId and UEDataStore.getPlayerId() or 0 ) or 0
++		self:_postMpJson( "/mp/match/guest_tile", body, "GuestTile", nil )
++	end
++
++	function MyClass:fetchHostGuestTiles( onResult )
++		local body = { player_id = tonumber( UEDataStore and UEDataStore.getPlayerId and UEDataStore.getPlayerId() or 0 ) or 0 }
++		self:_postMpJson( "/mp/match/host_guest_tiles", body, "HostGuestTiles", onResult )
++	end
++
 +	function MyClass:notifyMatchHostReady()
 +
 +		local myPid = tonumber( UEDataStore.getPlayerId() ) or 0
