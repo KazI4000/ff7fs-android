@@ -231,6 +231,8 @@ HOST_READY_EVENTS: dict[int, asyncio.Event] = {}
 MATCH_PENDING_GUESTS: dict[int, list[int]] = {}
 # Latest Guest grid cell / floor telemetry keyed by guest_pid
 GUEST_TILE_STATE: dict[int, dict[str, object]] = {}
+GUEST_HOST_BY_PID: dict[int, int] = {}
+GUEST_TILE_COUNT: dict[int, int] = {}
 GUEST_ARMED_EVENTS: dict[tuple[int, int], asyncio.Event] = {}
 # Latest Team Chat message per party/room for Laya AI Companion order understanding
 LAST_TEAM_CHAT: dict[str, dict] = {}
@@ -397,6 +399,9 @@ async def _launch_battle_group(
     guests = [p for p in pids if p != host_pid]
     for p in pids:
         IN_MATCH_PLAYERS.add(p)
+    GUEST_HOST_BY_PID.pop(host_pid, None)
+    for gpid in guests:
+        GUEST_HOST_BY_PID[gpid] = host_pid
     ready_ev = asyncio.Event()
     HOST_READY_EVENTS[host_pid] = ready_ev
     if guests:
@@ -1348,7 +1353,13 @@ async def _handle_any_in_context(request: web.Request, raw: bytes, sess, is_ninj
 
     if request.path == "/mp/match/host_guest_tiles":
         now = time.time()
-        active = [v for v in GUEST_TILE_STATE.values() if (now - float(v.get("ts") or 0.0)) < 15.0]
+        jbody = decoded_json if isinstance(decoded_json, dict) else {}
+        hpid = int(jbody.get("player_id") or player_db.current_player_id() or 0)
+        active = [v for v in GUEST_TILE_STATE.values()
+                  if (now - float(v.get("ts") or 0.0)) < 15.0 and GUEST_HOST_BY_PID.get(v["player_id"]) == hpid]
+        if GUEST_TILE_COUNT.get(hpid) != len(active):
+            GUEST_TILE_COUNT[hpid] = len(active)
+            print(f"         [GUEST_TILES] host={hpid} guests={len(active)}", flush=True)
         return web.json_response({"ok": True, "guests": active})
 
     if request.path == "/mp/match/host_ready":
